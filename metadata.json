@@ -1,0 +1,6 @@
+{
+  "name": "AegisHealth — Clinical & Hospital Management Platform",
+  "description": "Enterprise healthcare management platform featuring patient medication tracking, 4-hour care task confirmations, doctor and nurse clinical workflows, comprehensive hospital management directories, doctor & nurse interactive profiles, credential verification, and departmental administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

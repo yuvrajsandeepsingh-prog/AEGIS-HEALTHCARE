@@ -1,0 +1,180 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { Header } from './components/common/Header';
+import { NotificationDrawer } from './components/common/NotificationDrawer';
+import { AiMedicalDrawer } from './components/ai/AiMedicalDrawer';
+import { DemoQaPanel } from './components/common/DemoQaPanel';
+import { PatientSidebar, PatientTab } from './components/layout/PatientSidebar';
+import { PatientHome } from './components/patient/PatientHome';
+import { HealthProgressSection } from './components/patient/HealthProgressSection';
+import { PatientMedicationsTab } from './components/patient/PatientMedicationsTab';
+import { PatientRecords } from './components/patient/PatientRecords';
+import { PatientJourney } from './components/patient/PatientJourney';
+import { PatientConsent } from './components/patient/PatientConsent';
+import { PatientAppointments } from './components/patient/PatientAppointments';
+import { PatientDoctorContact } from './components/patient/PatientDoctorContact';
+import { PatientEmergency } from './components/patient/PatientEmergency';
+import { PatientAuditHistory } from './components/patient/PatientAuditHistory';
+import { DoctorDashboard } from './components/doctor/DoctorDashboard';
+import { NurseDashboard } from './components/nurse/NurseDashboard';
+import { HospitalManagementDashboard } from './components/hospital/HospitalManagementDashboard';
+import { LoginPage } from './components/auth/LoginPage';
+import { PendingVerificationScreen } from './components/auth/PendingVerificationScreen';
+import { healthStore } from './services/healthStore';
+import { AppNotification, UserRole } from './types';
+
+export default function App() {
+  // Subscribe to healthStore changes
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const unsubscribe = healthStore.subscribe(() => {
+      setTick((t) => t + 1);
+    });
+    return unsubscribe;
+  }, []);
+
+  const isAuthenticated = healthStore.isAuthenticated();
+  const currentUser = healthStore.getCurrentUser();
+  const notifications = healthStore.getNotifications(currentUser.role);
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  // Patient view tab state
+  const [patientTab, setPatientTab] = useState<PatientTab>('home');
+
+  // Drawers
+  const [showAiDrawer, setShowAiDrawer] = useState(false);
+  const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
+  const [showQaPanel, setShowQaPanel] = useState(false);
+
+  // If not authenticated, render the dedicated Login Landing Page
+  if (!isAuthenticated) {
+    return <LoginPage onLoginSuccess={() => setTick((t) => t + 1)} />;
+  }
+
+  // If user credential verification is pending, render the Clinical Credentialing Screen
+  if (currentUser.verificationStatus === 'pending_verification') {
+    return (
+      <PendingVerificationScreen
+        user={currentUser}
+        onVerified={() => setTick((t) => t + 1)}
+        onLogout={() => {
+          healthStore.logout();
+          setTick((t) => t + 1);
+        }}
+      />
+    );
+  }
+
+  // Pending care confirmations count for badge
+  const pendingConfirmations = healthStore
+    .getCareTasks('pat_david_vance')
+    .filter((t) => t.status === 'staff_recorded_pending_patient').length;
+
+  const handleNotificationAction = (item: AppNotification) => {
+    setShowNotificationDrawer(false);
+    if (item.type === 'care_confirmation_required') {
+      setPatientTab('home');
+    } else if (item.type === 'low_stock' || item.type === 'medication_due') {
+      setPatientTab('medications');
+    } else if (item.type === 'lab_ready') {
+      setPatientTab('reports');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
+      {/* 1. Global Navigation Bar with Authenticated User Profile & Sign Out */}
+      <Header
+        onToggleAi={() => setShowAiDrawer(true)}
+        onToggleNotifications={() => setShowNotificationDrawer(true)}
+        onToggleQaPanel={() => setShowQaPanel(true)}
+        onLogout={() => setTick((t) => t + 1)}
+        unreadCount={unreadCount}
+      />
+
+      {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
+      <main className="flex-1">
+        {currentUser.role === 'patient' && (
+          <div className="flex flex-col lg:flex-row min-h-[calc(100vh-4rem)]">
+            {/* Patient Left Sidebar */}
+            <PatientSidebar
+              activeTab={patientTab}
+              onTabChange={(tab) => {
+                if (tab === 'notifications') {
+                  setShowNotificationDrawer(true);
+                } else {
+                  setPatientTab(tab);
+                }
+              }}
+              pendingConfirmationsCount={pendingConfirmations}
+            />
+
+            {/* Patient Main Content Area */}
+            <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+              {patientTab === 'home' && (
+                <PatientHome
+                  onNavigateToTab={(tab) => setPatientTab(tab)}
+                  onOpenAiAssistant={() => setShowAiDrawer(true)}
+                />
+              )}
+              {patientTab === 'health_progress' && (
+                <HealthProgressSection
+                  onNavigateToTab={(tab) => setPatientTab(tab)}
+                  onOpenDoctorContact={() => setPatientTab('doctor_contact')}
+                />
+              )}
+              {patientTab === 'medications' && <PatientMedicationsTab />}
+              {patientTab === 'records' && <PatientRecords />}
+              {patientTab === 'reports' && <PatientRecords />}
+              {patientTab === 'journey' && <PatientJourney />}
+              {patientTab === 'appointments' && <PatientAppointments />}
+              {patientTab === 'doctor_contact' && <PatientDoctorContact />}
+              {patientTab === 'consent' && <PatientConsent />}
+              {patientTab === 'access_history' && <PatientAuditHistory />}
+              {patientTab === 'profile' && <PatientEmergency />}
+            </div>
+          </div>
+        )}
+
+        {currentUser.role === 'doctor' && (
+          <div className="p-4 sm:p-6 lg:p-8">
+            <DoctorDashboard />
+          </div>
+        )}
+
+        {currentUser.role === 'nurse' && (
+          <div className="p-4 sm:p-6 lg:p-8">
+            <NurseDashboard />
+          </div>
+        )}
+
+        {currentUser.role === 'management' && (
+          <div className="p-4 sm:p-6 lg:p-8">
+            <HospitalManagementDashboard />
+          </div>
+        )}
+      </main>
+
+      {/* 3. Drawers & Overlays */}
+      <NotificationDrawer
+        isOpen={showNotificationDrawer}
+        onClose={() => setShowNotificationDrawer(false)}
+        onSelectAction={handleNotificationAction}
+      />
+
+      <AiMedicalDrawer
+        isOpen={showAiDrawer}
+        onClose={() => setShowAiDrawer(false)}
+      />
+
+      <DemoQaPanel
+        isOpen={showQaPanel}
+        onClose={() => setShowQaPanel(false)}
+      />
+    </div>
+  );
+}
