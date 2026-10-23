@@ -12,11 +12,13 @@ import {
   Eye,
   User,
   AlertCircle,
-  Activity
+  Activity,
+  Dna
 } from 'lucide-react';
 
 export type PatientTab =
   | 'home'
+  | 'body_map'
   | 'health_progress'
   | 'medications'
   | 'records'
@@ -48,6 +50,13 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
     badgeColor?: string;
   }> = [
     { id: 'home', label: 'Home (Medications)', icon: Home },
+    {
+      id: 'body_map',
+      label: 'My Body Map (3D)',
+      icon: Dna,
+      badge: '3D',
+      badgeColor: 'text-indigo-700 bg-indigo-50'
+    },
     {
       id: 'health_progress',
       label: 'Health Progress',

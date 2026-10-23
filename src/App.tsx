@@ -11,6 +11,7 @@ import { DemoQaPanel } from './components/common/DemoQaPanel';
 import { PatientSidebar, PatientTab } from './components/layout/PatientSidebar';
 import { PatientHome } from './components/patient/PatientHome';
 import { HealthProgressSection } from './components/patient/HealthProgressSection';
+import { PatientBodyMap } from './components/anatomy/PatientBodyMap';
 import { PatientMedicationsTab } from './components/patient/PatientMedicationsTab';
 import { PatientRecords } from './components/patient/PatientRecords';
 import { PatientJourney } from './components/patient/PatientJourney';
@@ -119,6 +120,11 @@ export default function App() {
                 <PatientHome
                   onNavigateToTab={(tab) => setPatientTab(tab)}
                   onOpenAiAssistant={() => setShowAiDrawer(true)}
+                />
+              )}
+              {patientTab === 'body_map' && (
+                <PatientBodyMap
+                  onNavigateToTab={(tab) => setPatientTab(tab)}
                 />
               )}
               {patientTab === 'health_progress' && (

@@ -20,7 +20,8 @@ import {
   ChevronRight,
   Sparkles,
   PhoneCall,
-  ExternalLink
+  ExternalLink,
+  Dna
 } from 'lucide-react';
 import { healthStore, calculateMedicationStock } from '../../services/healthStore';
 import { PrescriptionMedication, CareTask, Patient } from '../../types';
@@ -346,7 +347,14 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              onClick={() => onNavigateToTab('body_map')}
+              className="px-4 py-2 bg-indigo-500 hover:bg-indigo-400 active:bg-indigo-600 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+            >
+              <Dna className="w-3.5 h-3.5" />
+              <span>Explore 3D Body Map</span>
+            </button>
             <button
               onClick={() => onNavigateToTab('health_progress')}
               className="px-4 py-2 bg-teal-500 hover:bg-teal-400 active:bg-teal-600 text-slate-950 text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"

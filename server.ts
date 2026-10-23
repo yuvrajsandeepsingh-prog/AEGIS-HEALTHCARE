@@ -19,6 +19,7 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(express.json());
+app.use(express.static(path.resolve(__dirname, 'public')));
 
 // Initialize Gemini SDK with User-Agent header as required
 const geminiApiKey = process.env.GEMINI_API_KEY;
