@@ -34,11 +34,18 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   onClose,
   onUpdateStatus
 }) => {
-  if (!isOpen || !document) return null;
-
-  const [selectedStatus, setSelectedStatus] = useState<DocumentReviewStatus>(document.status);
-  const [reviewNotes, setReviewNotes] = useState(document.reviewNotes || '');
+  const [selectedStatus, setSelectedStatus] = useState<DocumentReviewStatus>(document?.status || 'Pending Review');
+  const [reviewNotes, setReviewNotes] = useState(document?.reviewNotes || '');
   const [isSaved, setIsSaved] = useState(false);
+
+  React.useEffect(() => {
+    if (document) {
+      setSelectedStatus(document.status);
+      setReviewNotes(document.reviewNotes || '');
+    }
+  }, [document]);
+
+  if (!isOpen || !document) return null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();

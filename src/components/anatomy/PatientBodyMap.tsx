@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Activity,
   Layers,
@@ -21,7 +21,10 @@ import {
   Stethoscope,
   Info,
   Zap,
-  Droplet
+  Droplet,
+  Focus,
+  Eye,
+  RotateCcw
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import {
@@ -35,7 +38,8 @@ import {
   getPatientAnatomyAnnotations,
   getClinicalStatusColor,
   getStructureById,
-  resolveCanonicalStructureId
+  resolveCanonicalStructureId,
+  ORGAN_MODELS
 } from '../../services/anatomyService';
 import { getPatientPostOpRecovery } from '../../data/postOpRecoveryData';
 import { Anatomy3DCanvas } from './Anatomy3DCanvas';
@@ -59,9 +63,12 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
   // 2. Active filters & search
   const [activeSystem, setActiveSystem] = useState<AnatomicalSystem>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [selectedStructureId, setSelectedStructureId] = useState<string | null>('gallbladder');
   const [selectedOrganId, setSelectedOrganId] = useState<string>('liver');
   const [quickFilter, setQuickFilter] = useState<'all' | 'has_records' | 'treatment' | 'normal'>('all');
+
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
   // Modals for reports and medications
   const [activeReportModal, setActiveReportModal] = useState<MedicalReport | null>(null);
@@ -91,6 +98,17 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
     return annotations.get(canonId) || annotations.get(selectedStructureId) || null;
   }, [selectedStructureId, annotations]);
 
+  // Close search dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   // Counts for quick chips
   const counts = useMemo(() => {
     let hasRecordsCount = 0;
@@ -112,29 +130,134 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
     return { hasRecordsCount, treatmentCount, normalCount };
   }, [annotations]);
 
-  // Filtered structures list for search dropdown / quick picker
+  // Handle structure selection with smart system switching
+  const handleSelectStructure = (structId: string) => {
+    setSelectedStructureId(structId);
+    const struct = getStructureById(structId) || ANATOMICAL_STRUCTURES.find((s) => s.id === structId);
+
+    if (struct) {
+      // Automatically ensure system layer is visible if structure belongs to organ or another system
+      if (struct.system === 'organ') {
+        if (activeSystem !== 'organ' && activeSystem !== 'all') {
+          setActiveSystem('all');
+        }
+        if (['liver', 'gallbladder', 'biliary', 'portal', 'cystic'].includes(struct.id)) {
+          setSelectedOrganId('liver');
+        } else if (ORGAN_MODELS.some((m) => m.id === struct.id)) {
+          setSelectedOrganId(struct.id);
+        }
+      } else if (struct.system === 'cardiovascular') {
+        if (activeSystem !== 'cardiovascular' && activeSystem !== 'all') {
+          setActiveSystem('all');
+        }
+      } else if (struct.system === 'skeletal') {
+        if (activeSystem !== 'skeletal' && activeSystem !== 'all') {
+          setActiveSystem('all');
+        }
+      } else if (struct.system === 'muscular') {
+        if (activeSystem !== 'muscular' && activeSystem !== 'all') {
+          setActiveSystem('all');
+        }
+      } else if (struct.system === 'nervous') {
+        if (activeSystem !== 'nervous' && activeSystem !== 'all') {
+          setActiveSystem('all');
+        }
+      }
+    }
+
+    setSearchQuery('');
+    setIsSearchFocused(false);
+  };
+
+  // Comprehensive Search Matching across ALL anatomical systems & internal organs
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+
+    const qRaw = searchQuery.toLowerCase().trim();
+    const qClean = qRaw.replace(/[\s\-_]+/g, '');
+
+    return ANATOMICAL_STRUCTURES.filter((struct) => {
+      const nameClean = struct.name.toLowerCase().replace(/[\s\-_]+/g, '');
+      const latinClean = struct.latinName.toLowerCase().replace(/[\s\-_]+/g, '');
+      const regionClean = struct.region.toLowerCase().replace(/[\s\-_]+/g, '');
+      const systemClean = struct.system.toLowerCase().replace(/[\s\-_]+/g, '');
+      const descClean = struct.description.toLowerCase().replace(/[\s\-_]+/g, '');
+
+      // Direct string matches
+      if (
+        nameClean.includes(qClean) ||
+        latinClean.includes(qClean) ||
+        regionClean.includes(qClean) ||
+        systemClean.includes(qClean) ||
+        descClean.includes(qClean)
+      ) {
+        return true;
+      }
+
+      // Anatomical Aliases & Search Variations
+      if (qClean.includes('gall') || qClean.includes('bladder') || qClean.includes('cholecyst')) {
+        if (['gallbladder', 'biliary', 'cystic', 'gallbladder_biliary'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('liver') || qClean.includes('hepatic')) {
+        if (['liver', 'portal', 'biliary', 'hepatic-artery'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('heart') || qClean.includes('cardiac') || qClean.includes('aorta')) {
+        if (['heart', 'left-ventricle', 'right-ventricle', 'ascending-aorta', 'cardiac-aorta'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('lung') || qClean.includes('pulmonary') || qClean.includes('breath')) {
+        if (struct.id === 'lungs') return true;
+      }
+      if (qClean.includes('kidney') || qClean.includes('renal')) {
+        if (['kidneys', 'right-kidney', 'left-kidney'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('stomach') || qClean.includes('gastric')) {
+        if (struct.id === 'stomach') return true;
+      }
+      if (qClean.includes('pancreas') || qClean.includes('pancreatic')) {
+        if (['pancreas', 'pancreatic-duct'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('intestine') || qClean.includes('colon') || qClean.includes('bowel') || qClean.includes('gut')) {
+        if (['intestines', 'ascending-colon', 'transverse-colon'].includes(struct.id)) return true;
+      }
+      if (qClean.includes('brain') || qClean.includes('head') || qClean.includes('cerebr')) {
+        if (struct.id === 'brain') return true;
+      }
+      if (qClean.includes('spleen') || qClean.includes('splenic')) {
+        if (struct.id === 'spleen') return true;
+      }
+      if (qClean.includes('bone') || qClean.includes('skelet')) {
+        if (struct.system === 'skeletal') return true;
+      }
+      if (qClean.includes('muscle')) {
+        if (struct.system === 'muscular') return true;
+      }
+      if (qClean.includes('nerve') || qClean.includes('neuro') || qClean.includes('spine')) {
+        if (struct.system === 'nervous' || struct.id === 'spinal-cord') return true;
+      }
+      if (qClean.includes('artery') || qClean.includes('arterial')) {
+        if (struct.system === 'cardiovascular' || struct.id.includes('artery') || struct.id.includes('aorta')) return true;
+      }
+      if (qClean.includes('vein') || qClean.includes('venous')) {
+        if (struct.system === 'cardiovascular' || struct.id.includes('vein')) return true;
+      }
+
+      return false;
+    });
+  }, [searchQuery]);
+
+  // Filtered structures list for quick selector carousel
   const filteredStructures = useMemo(() => {
     return ANATOMICAL_STRUCTURES.filter((struct) => {
       const ann = annotations.get(struct.id);
       const status = ann?.status || 'no_records';
 
-      // System filter
-      if (activeSystem !== 'all' && struct.system !== activeSystem) return false;
+      // System filter (only active if no search query entered)
+      if (!searchQuery.trim() && activeSystem !== 'all' && struct.system !== activeSystem) return false;
 
       // Quick filter
       if (quickFilter === 'has_records' && status === 'no_records') return false;
       if (quickFilter === 'treatment' && status !== 'under_treatment' && status !== 'active_concern') return false;
       if (quickFilter === 'normal' && status !== 'normal_finding') return false;
-
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          struct.name.toLowerCase().includes(q) ||
-          struct.latinName.toLowerCase().includes(q) ||
-          struct.region.toLowerCase().includes(q)
-        );
-      }
 
       return true;
     });
@@ -146,7 +269,6 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
     if (matched) {
       setActiveReportModal(matched);
     } else {
-      // Fallback: pick the first report or synthesize modal from report ID
       const fallback = reports[0];
       if (fallback) setActiveReportModal(fallback);
     }
@@ -158,6 +280,14 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
     if (matched) {
       setSelectedMedForDetail(matched);
     }
+  };
+
+  // Dedicated "Focus Treatment Sites" action
+  const handleFocusTreatment = () => {
+    setQuickFilter('treatment');
+    setActiveSystem('all');
+    setSelectedOrganId('liver');
+    setSelectedStructureId('gallbladder');
   };
 
   return (
@@ -186,12 +316,20 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleFocusTreatment}
+              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <Focus className="w-3.5 h-3.5 text-amber-600" />
+              <span>Under Treatment Sites</span>
+            </button>
+
             {onNavigateToTab && (
               <button
                 onClick={() => onNavigateToTab('health_progress')}
-                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5"
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <span>Health Progress Report</span>
+                <span>Health Progress</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -221,7 +359,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               onClick={() => {
                 setActiveSystem('all');
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeSystem === 'all'
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
@@ -233,30 +371,12 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
 
             <button
               onClick={() => {
-                setActiveSystem('cardiovascular');
-                if (!selectedStructure || selectedStructure.system !== 'cardiovascular') {
-                  setSelectedStructureId('ascending-aorta');
-                }
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                activeSystem === 'cardiovascular'
-                  ? 'bg-rose-700 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5" />
-              <span>Cardiovascular & Circulation (51 Vessels)</span>
-            </button>
-
-            <button
-              onClick={() => {
                 setActiveSystem('organ');
                 if (!selectedStructure || selectedStructure.system !== 'organ') {
-                  setSelectedStructureId('gallbladder');
-                  setSelectedOrganId('liver');
+                  handleSelectStructure('gallbladder');
                 }
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeSystem === 'organ'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
@@ -268,73 +388,154 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
 
             <button
               onClick={() => {
-                setActiveSystem('skeletal');
-                if (!selectedStructure || selectedStructure.system !== 'skeletal') {
-                  setSelectedStructureId('frontal-bone');
+                setActiveSystem('cardiovascular');
+                if (!selectedStructure || selectedStructure.system !== 'cardiovascular') {
+                  handleSelectStructure('ascending-aorta');
                 }
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                activeSystem === 'cardiovascular'
+                  ? 'bg-rose-700 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+              }`}
+            >
+              <Heart className="w-3.5 h-3.5" />
+              <span>Cardiovascular & Circulation</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveSystem('skeletal');
+                if (!selectedStructure || selectedStructure.system !== 'skeletal') {
+                  handleSelectStructure('frontal-bone');
+                }
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeSystem === 'skeletal'
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
               <Bone className="w-3.5 h-3.5" />
-              <span>Skeletal System (242 Bones)</span>
+              <span>Skeletal System</span>
             </button>
 
             <button
               onClick={() => {
                 setActiveSystem('muscular');
                 if (!selectedStructure || selectedStructure.system !== 'muscular') {
-                  setSelectedStructureId('rectus-abdominis');
+                  handleSelectStructure('rectus-abdominis');
                 }
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeSystem === 'muscular'
                   ? 'bg-amber-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              <span>Muscular System (177 Muscles)</span>
+              <span>Muscular System</span>
             </button>
 
             <button
               onClick={() => {
                 setActiveSystem('nervous');
                 if (!selectedStructure || selectedStructure.system !== 'nervous') {
-                  setSelectedStructureId('spinal-cord');
+                  handleSelectStructure('spinal-cord');
                 }
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeSystem === 'nervous'
                   ? 'bg-violet-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>Nervous System (63 Spinal & Roots)</span>
+              <span>Nervous System</span>
             </button>
           </div>
 
-          {/* Search Field */}
-          <div className="relative min-w-[240px] sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search body part, organ, or bone..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-teal-600 focus:bg-white transition-all"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          {/* Interactive Search Bar with Live Suggestions Dropdown */}
+          <div ref={searchContainerRef} className="relative min-w-[280px] sm:w-80">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search Gallbladder, Liver, Heart, Lungs, Bones..."
+                value={searchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsSearchFocused(true);
+                }}
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-teal-600 focus:bg-white transition-all"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setIsSearchFocused(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Live Search Suggestions Dropdown */}
+            {isSearchFocused && searchQuery.trim() && (
+              <div className="absolute top-full left-0 right-0 mt-1 z-50 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-80 overflow-y-auto divide-y divide-slate-100 animate-in fade-in zoom-in-95 duration-150">
+                <div className="p-2 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                  <span>Anatomical Matches ({searchResults.length})</span>
+                  <span>Click to focus in 3D</span>
+                </div>
+                {searchResults.length > 0 ? (
+                  searchResults.map((struct) => {
+                    const ann = annotations.get(struct.id);
+                    const status: ClinicalStatus = ann ? ann.status : 'no_records';
+                    const statusColor = getClinicalStatusColor(status);
+
+                    return (
+                      <button
+                        key={struct.id}
+                        onClick={() => handleSelectStructure(struct.id)}
+                        className="w-full p-3 text-left hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 cursor-pointer group"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
+                              style={{ backgroundColor: statusColor }}
+                            />
+                            <span className="font-bold text-xs text-slate-900 group-hover:text-teal-700 truncate">
+                              {struct.name}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 italic truncate pl-4">
+                            {struct.latinName} · <span className="capitalize">{struct.system} System</span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white capitalize"
+                            style={{ backgroundColor: statusColor }}
+                          >
+                            {status.replace('_', ' ')}
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600" />
+                        </div>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="p-4 text-center text-xs text-slate-500 space-y-1">
+                    <p className="font-semibold text-slate-700">No anatomical structures found</p>
+                    <p className="text-[11px] text-slate-400">Try searching for Gallbladder, Liver, Heart, Lungs, Kidneys, Stomach, Bones, or Muscles.</p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -348,7 +549,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
             </span>
             <button
               onClick={() => setQuickFilter('all')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                 quickFilter === 'all'
                   ? 'bg-slate-800 text-white font-bold'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -357,8 +558,13 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               All Parts ({ANATOMICAL_STRUCTURES.length})
             </button>
             <button
-              onClick={() => setQuickFilter('has_records')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
+              onClick={() => {
+                setQuickFilter('has_records');
+                if (!selectedStructureId || selectedAnnotation?.status === 'no_records') {
+                  handleSelectStructure('gallbladder');
+                }
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
                 quickFilter === 'has_records'
                   ? 'bg-teal-700 text-white font-bold'
                   : 'bg-teal-50 text-teal-800 hover:bg-teal-100'
@@ -367,8 +573,8 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               <span>Parts With Records ({counts.hasRecordsCount})</span>
             </button>
             <button
-              onClick={() => setQuickFilter('treatment')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
+              onClick={handleFocusTreatment}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
                 quickFilter === 'treatment'
                   ? 'bg-amber-600 text-white font-bold'
                   : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -378,7 +584,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
             </button>
             <button
               onClick={() => setQuickFilter('normal')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
                 quickFilter === 'normal'
                   ? 'bg-emerald-700 text-white font-bold'
                   : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -418,7 +624,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
           <Anatomy3DCanvas
             annotations={annotations}
             selectedStructureId={selectedStructureId}
-            onSelectStructure={(struct) => setSelectedStructureId(struct.id)}
+            onSelectStructure={(struct) => handleSelectStructure(struct.id)}
             activeSystem={activeSystem}
             searchFilter={searchQuery}
             selectedOrganId={selectedOrganId}
@@ -431,7 +637,18 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               <span className="font-semibold uppercase text-[10px] tracking-wider">
                 Selectable Anatomical Structures ({filteredStructures.length}):
               </span>
-              <span className="text-[11px]">Click any structure to focus in 3D</span>
+              <div className="flex items-center gap-2">
+                {selectedStructureId && (
+                  <button
+                    onClick={() => setSelectedStructureId(null)}
+                    className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Clear Selection</span>
+                  </button>
+                )}
+                <span className="text-[11px] hidden sm:inline">Click any structure to focus in 3D</span>
+              </div>
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
               {filteredStructures.map((struct) => {
@@ -443,8 +660,8 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
                 return (
                   <button
                     key={struct.id}
-                    onClick={() => setSelectedStructureId(struct.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap border shrink-0 ${
+                    onClick={() => handleSelectStructure(struct.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap border shrink-0 cursor-pointer ${
                       isSelected
                         ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
@@ -487,20 +704,20 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               </div>
               <div className="pt-2 flex flex-wrap gap-2 justify-center text-xs">
                 <button
-                  onClick={() => setSelectedStructureId('gallbladder_biliary')}
-                  className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-semibold"
+                  onClick={() => handleSelectStructure('gallbladder')}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-semibold cursor-pointer hover:bg-amber-100"
                 >
                   🟡 Gallbladder (Surgery Site)
                 </button>
                 <button
-                  onClick={() => setSelectedStructureId('liver')}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-semibold"
+                  onClick={() => handleSelectStructure('liver')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-semibold cursor-pointer hover:bg-emerald-100"
                 >
                   🟢 Liver (Normalized LFTs)
                 </button>
                 <button
-                  onClick={() => setSelectedStructureId('rectus_abdominis')}
-                  className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-semibold"
+                  onClick={() => handleSelectStructure('rectus-abdominis')}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-semibold cursor-pointer hover:bg-amber-100"
                 >
                   🟡 Abdominal Trocar Ports
                 </button>
@@ -515,9 +732,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
         <PostOpBloodLossPanel
           recoveryRecord={postOpRecovery}
           onFocusOperativeSite={(structId) => {
-            setActiveSystem('organ');
-            setSelectedOrganId('gallbladder');
-            setSelectedStructureId(structId);
+            handleSelectStructure(structId);
           }}
           onOpenReport={handleOpenReportById}
         />
@@ -547,7 +762,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
               </div>
               <button
                 onClick={() => setActiveReportModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -642,7 +857,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
               <button
                 onClick={() => setActiveReportModal(null)}
-                className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold shadow-xs"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
               >
                 Close Report
               </button>

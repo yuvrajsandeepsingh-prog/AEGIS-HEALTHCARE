@@ -20,6 +20,11 @@ import {
 } from '../../services/anatomyService';
 import { VESSEL_STRUCTURES } from '../../data/vesselsData';
 import {
+  createProceduralAnatomyGroup,
+  NERVE_CURVE_SPECS,
+  VESSEL_CURVE_SPECS
+} from '../../data/proceduralAnatomyNetworks';
+import {
   RotateCcw,
   ZoomIn,
   ZoomOut,
@@ -43,6 +48,134 @@ import {
   Pause,
   Gauge
 } from 'lucide-react';
+// 3D Vasculature Path Splines for Cardiovascular Flow Simulation (Calibrated to vessels.glb)
+const CIRCULATION_SPLINES: Record<string, THREE.CatmullRomCurve3> = {
+  // Arterial paths (Oxygenated: Heart Outflow -> Periphery)
+  aorta: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.02, 1.22, 0.07),
+    new THREE.Vector3(-0.01, 1.39, 0.07),
+    new THREE.Vector3(0.01, 1.10, -0.02),
+    new THREE.Vector3(0.02, 0.80, -0.04),
+    new THREE.Vector3(0.0, 0.50, -0.03)
+  ]),
+  carotidRight: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.01, 1.39, 0.07),
+    new THREE.Vector3(0.04, 1.45, 0.05),
+    new THREE.Vector3(0.06, 1.65, 0.02),
+    new THREE.Vector3(0.05, 1.92, 0.01)
+  ]),
+  carotidLeft: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.01, 1.39, 0.07),
+    new THREE.Vector3(-0.04, 1.45, 0.05),
+    new THREE.Vector3(-0.06, 1.65, 0.02),
+    new THREE.Vector3(-0.05, 1.92, 0.01)
+  ]),
+  armRight: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.01, 1.39, 0.07),
+    new THREE.Vector3(0.16, 1.35, 0.01),
+    new THREE.Vector3(0.32, 1.22, -0.03),
+    new THREE.Vector3(0.44, 0.95, -0.04),
+    new THREE.Vector3(0.54, 0.65, 0.01)
+  ]),
+  armLeft: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.01, 1.39, 0.07),
+    new THREE.Vector3(-0.16, 1.35, 0.01),
+    new THREE.Vector3(-0.32, 1.22, -0.03),
+    new THREE.Vector3(-0.44, 0.95, -0.04),
+    new THREE.Vector3(-0.54, 0.65, 0.01)
+  ]),
+  legRight: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 0.50, -0.03),
+    new THREE.Vector3(0.08, 0.35, 0.01),
+    new THREE.Vector3(0.14, 0.0, 0.06),
+    new THREE.Vector3(0.16, -0.55, 0.04),
+    new THREE.Vector3(0.15, -1.20, -0.02),
+    new THREE.Vector3(0.14, -1.85, 0.02)
+  ]),
+  legLeft: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 0.50, -0.03),
+    new THREE.Vector3(-0.08, 0.35, 0.01),
+    new THREE.Vector3(-0.14, 0.0, 0.06),
+    new THREE.Vector3(-0.16, -0.55, 0.04),
+    new THREE.Vector3(-0.15, -1.20, -0.02),
+    new THREE.Vector3(-0.14, -1.85, 0.02)
+  ]),
+
+  // Venous paths (Deoxygenated: Periphery -> Right Atrium Return)
+  venousLegRight: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.14, -1.85, 0.03),
+    new THREE.Vector3(0.15, -1.20, 0.0),
+    new THREE.Vector3(0.16, -0.55, 0.06),
+    new THREE.Vector3(0.08, 0.35, 0.02),
+    new THREE.Vector3(0.02, 0.50, -0.01),
+    new THREE.Vector3(0.03, 0.85, 0.04),
+    new THREE.Vector3(0.02, 1.20, 0.07)
+  ]),
+  venousLegLeft: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.14, -1.85, 0.03),
+    new THREE.Vector3(-0.15, -1.20, 0.0),
+    new THREE.Vector3(-0.16, -0.55, 0.06),
+    new THREE.Vector3(-0.08, 0.35, 0.02),
+    new THREE.Vector3(0.02, 0.50, -0.01),
+    new THREE.Vector3(0.03, 0.85, 0.04),
+    new THREE.Vector3(0.02, 1.20, 0.07)
+  ]),
+  venousHead: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.05, 1.92, 0.02),
+    new THREE.Vector3(0.06, 1.65, 0.03),
+    new THREE.Vector3(0.04, 1.48, 0.05),
+    new THREE.Vector3(0.03, 1.35, 0.06),
+    new THREE.Vector3(0.02, 1.20, 0.07)
+  ]),
+  venousArmRight: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.54, 0.65, 0.02),
+    new THREE.Vector3(0.44, 0.95, -0.02),
+    new THREE.Vector3(0.32, 1.22, 0.0),
+    new THREE.Vector3(0.16, 1.38, 0.03),
+    new THREE.Vector3(0.03, 1.35, 0.06),
+    new THREE.Vector3(0.02, 1.20, 0.07)
+  ]),
+  venousArmLeft: new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.54, 0.65, 0.02),
+    new THREE.Vector3(-0.44, 0.95, -0.02),
+    new THREE.Vector3(-0.32, 1.22, 0.0),
+    new THREE.Vector3(-0.16, 1.38, 0.03),
+    new THREE.Vector3(0.03, 1.35, 0.06),
+    new THREE.Vector3(0.02, 1.20, 0.07)
+  ])
+};
+
+interface FlowParticle {
+  splineKey: string;
+  type: 'arterial' | 'venous';
+  progress: number;
+  speed: number;
+  size: number;
+}
+
+// Composite anatomical organ placement configuration (Calibrated to skeleton.glb landmarks)
+interface CompositeOrganPlacement {
+  id: string;
+  name: string;
+  fileName: string;
+  pos: [number, number, number];
+  targetScale: number;
+  baseColor: string;
+}
+
+const COMPOSITE_ORGANS: CompositeOrganPlacement[] = [
+  { id: 'brain', name: 'Brain', fileName: 'brain.glb', pos: [0.0, 1.86, 0.0], targetScale: 0.26, baseColor: '#e2e8f0' },
+  { id: 'heart', name: 'Heart & Great Vessels', fileName: 'heart.glb', pos: [-0.03, 1.12, 0.05], targetScale: 0.18, baseColor: '#b91c1c' },
+  { id: 'lungs', name: 'Lungs', fileName: 'lungs.glb', pos: [0.0, 1.15, 0.01], targetScale: 0.38, baseColor: '#fda4af' },
+  { id: 'liver', name: 'Liver', fileName: 'liver.glb', pos: [0.08, 0.82, 0.03], targetScale: 0.24, baseColor: '#854d0e' },
+  { id: 'gallbladder', name: 'Gallbladder', fileName: 'gallbladder.glb', pos: [0.09, 0.76, 0.06], targetScale: 0.06, baseColor: '#059669' },
+  { id: 'stomach', name: 'Stomach', fileName: 'stomach.glb', pos: [-0.07, 0.78, 0.04], targetScale: 0.18, baseColor: '#f43f5e' },
+  { id: 'pancreas', name: 'Pancreas', fileName: 'pancreas.glb', pos: [-0.01, 0.74, 0.01], targetScale: 0.12, baseColor: '#d97706' },
+  { id: 'spleen', name: 'Spleen', fileName: 'spleen.glb', pos: [-0.14, 0.82, -0.04], targetScale: 0.09, baseColor: '#701a75' },
+  { id: 'kidneys', name: 'Kidneys', fileName: 'kidneys.glb', pos: [0.0, 0.68, -0.08], targetScale: 0.15, baseColor: '#881337' },
+  { id: 'intestines', name: 'Intestines', fileName: 'intestines.glb', pos: [0.0, 0.44, 0.03], targetScale: 0.32, baseColor: '#ea580c' },
+  { id: 'bladder', name: 'Urinary Bladder', fileName: 'bladder.glb', pos: [0.0, 0.10, 0.03], targetScale: 0.09, baseColor: '#f59e0b' }
+];
 
 interface Anatomy3DCanvasProps {
   annotations: Map<string, PatientAnatomyAnnotation>;
@@ -87,7 +220,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
   const [hoveredStructure, setHoveredStructure] = useState<AnatomicalStructure | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
   const [viewAspect, setViewAspect] = useState<'anterior' | 'posterior' | 'lateral_left' | 'lateral_right'>('anterior');
-  const [isSilhouetteVisible, setIsSilhouetteVisible] = useState(true);
   const [isIsolated, setIsIsolated] = useState(false);
 
   // Circulation animation controls (Play/Pause and BPM tempo)
@@ -95,6 +227,52 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
   const [circulationBpm, setCirculationBpm] = useState<number>(72);
   const isCirculationPlayingRef = useRef<boolean>(true);
   const circulationBpmRef = useRef<number>(72);
+
+  // Particle mesh references
+  const circulationParticlesGroupRef = useRef<THREE.Group | null>(null);
+  const arterialMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const venousMeshRef = useRef<THREE.InstancedMesh | null>(null);
+
+  // Initialize animated flow particles along arterial and venous splines
+  const arterialParticlesRef = useRef<FlowParticle[]>(
+    (() => {
+      const keys = ['aorta', 'carotidRight', 'carotidLeft', 'armRight', 'armLeft', 'legRight', 'legLeft'];
+      const particles: FlowParticle[] = [];
+      keys.forEach((key) => {
+        const count = key === 'aorta' ? 14 : 9;
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            splineKey: key,
+            type: 'arterial',
+            progress: i / count,
+            speed: 0.22 + (i % 3) * 0.04,
+            size: key === 'aorta' ? 1.25 : 1.0
+          });
+        }
+      });
+      return particles;
+    })()
+  );
+
+  const venousParticlesRef = useRef<FlowParticle[]>(
+    (() => {
+      const keys = ['venousLegRight', 'venousLegLeft', 'venousHead', 'venousArmRight', 'venousArmLeft'];
+      const particles: FlowParticle[] = [];
+      keys.forEach((key) => {
+        const count = 10;
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            splineKey: key,
+            type: 'venous',
+            progress: i / count,
+            speed: 0.18 + (i % 3) * 0.03,
+            size: key.includes('Leg') ? 1.15 : 0.95
+          });
+        }
+      });
+      return particles;
+    })()
+  );
 
   // Keep refs in sync for requestAnimationFrame loop
   useEffect(() => {
@@ -143,10 +321,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
         muscular: false,
         cardiovascular: true,
         nervous: false,
-        organs: false,
-        circulationMode: true,
-        vesselFilter: 'all'
-      });
         organs: false,
         circulationMode: true,
         vesselFilter: 'all'
@@ -235,32 +409,32 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
   // Camera presets
   const handleSetFrontView = () => {
     setViewAspect('anterior');
-    const dist = activeSystem === 'organ' ? 3.0 : 4.4;
+    const dist = activeSystem === 'organ' ? 3.2 : 6.2;
     animateCameraTo(new THREE.Vector3(0, 0, dist), new THREE.Vector3(0, 0, 0));
   };
 
   const handleSetBackView = () => {
     setViewAspect('posterior');
-    const dist = activeSystem === 'organ' ? 3.0 : 4.4;
+    const dist = activeSystem === 'organ' ? 3.2 : 6.2;
     animateCameraTo(new THREE.Vector3(0, 0, -dist), new THREE.Vector3(0, 0, 0));
   };
 
   const handleSetLeftView = () => {
     setViewAspect('lateral_left');
-    const dist = activeSystem === 'organ' ? 3.0 : 4.4;
+    const dist = activeSystem === 'organ' ? 3.2 : 6.2;
     animateCameraTo(new THREE.Vector3(-dist, 0, 0), new THREE.Vector3(0, 0, 0));
   };
 
   const handleSetRightView = () => {
     setViewAspect('lateral_right');
-    const dist = activeSystem === 'organ' ? 3.0 : 4.4;
+    const dist = activeSystem === 'organ' ? 3.2 : 6.2;
     animateCameraTo(new THREE.Vector3(dist, 0, 0), new THREE.Vector3(0, 0, 0));
   };
 
   const handleResetView = () => {
     setViewAspect('anterior');
-    const dist = activeSystem === 'organ' ? 3.0 : 4.4;
-    animateCameraTo(new THREE.Vector3(0, 0.1, dist), new THREE.Vector3(0, 0, 0));
+    const dist = activeSystem === 'organ' ? 3.2 : 6.2;
+    animateCameraTo(new THREE.Vector3(0, 0.0, dist), new THREE.Vector3(0, 0, 0));
     if (controlsRef.current) {
       controlsRef.current.target.set(0, 0, 0);
     }
@@ -293,14 +467,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
     if (onSelectOrgan) onSelectOrgan(organId);
   };
 
-  const toggleSilhouette = () => {
-    if (!sceneRef.current) return;
-    const sil = sceneRef.current.getObjectByName('silhouetteGroup');
-    if (sil) {
-      sil.visible = !isSilhouetteVisible;
-      setIsSilhouetteVisible(!isSilhouetteVisible);
-    }
-  };
 
   // 1. Initialize Three.js Scene, Camera, Renderer, Controls & Lighting
   useEffect(() => {
@@ -338,8 +504,8 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 50);
-    camera.position.set(0, 0.1, 4.4);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 50);
+    camera.position.set(0, 0.0, 6.2);
     cameraRef.current = camera;
 
     renderer.setSize(width, height);
@@ -390,46 +556,26 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
     bottomFill.position.set(0, -2, 2);
     scene.add(bottomFill);
 
-    // Translucent Body Dermal Silhouette Outline
-    const silhouetteGroup = new THREE.Group();
-    silhouetteGroup.name = 'silhouetteGroup';
+    // 3D Animated Cardiovascular Circulation Particle System
+    const circulationGroup = new THREE.Group();
+    circulationGroup.name = 'circulationParticlesGroup';
 
-    const headGeom = new THREE.SphereGeometry(0.32, 24, 20);
-    headGeom.scale(0.85, 1.12, 1.05);
-    const torsoMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.08,
-      roughness: 0.2,
-      transmission: 0.7,
-      thickness: 0.4,
-      depthWrite: false
-    });
-    const headMesh = new THREE.Mesh(headGeom, torsoMat);
-    headMesh.position.set(0, 1.82, 0.04);
-    silhouetteGroup.add(headMesh);
+    const particleGeom = new THREE.SphereGeometry(0.008, 8, 8);
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const blueMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
 
-    const torsoGeom = new THREE.CylinderGeometry(0.42, 0.35, 1.45, 24);
-    torsoGeom.scale(1.05, 1.0, 0.72);
-    const torsoMesh = new THREE.Mesh(torsoGeom, torsoMat);
-    torsoMesh.position.set(0, 0.75, 0.02);
-    silhouetteGroup.add(torsoMesh);
+    const arterialMesh = new THREE.InstancedMesh(particleGeom, redMat, arterialParticlesRef.current.length);
+    arterialMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    arterialMeshRef.current = arterialMesh;
+    circulationGroup.add(arterialMesh);
 
-    [-0.56, 0.56].forEach((x) => {
-      const armGeom = new THREE.CylinderGeometry(0.09, 0.07, 1.35, 14);
-      const armMesh = new THREE.Mesh(armGeom, torsoMat);
-      armMesh.position.set(x, 0.72, 0.04);
-      silhouetteGroup.add(armMesh);
-    });
+    const venousMesh = new THREE.InstancedMesh(particleGeom, blueMat, venousParticlesRef.current.length);
+    venousMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    venousMeshRef.current = venousMesh;
+    circulationGroup.add(venousMesh);
 
-    [-0.22, 0.22].forEach((x) => {
-      const legGeom = new THREE.CylinderGeometry(0.14, 0.09, 1.85, 16);
-      const legMesh = new THREE.Mesh(legGeom, torsoMat);
-      legMesh.position.set(x, -0.95, 0.04);
-      silhouetteGroup.add(legMesh);
-    });
-
-    scene.add(silhouetteGroup);
+    circulationParticlesGroupRef.current = circulationGroup;
+    scene.add(circulationGroup);
 
     const grid = new THREE.GridHelper(5, 20, 0x334155, 0x1e293b);
     grid.position.y = -2.15;
@@ -470,30 +616,95 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
     domElem.addEventListener('webglcontextrestored', handleContextRestored, false);
 
     const clock = new THREE.Clock();
+    let lastTime = performance.now();
 
     const animate = () => {
       if (isContextLost) return;
       animationFrameId = requestAnimationFrame(animate);
 
+      const now = performance.now();
+      const delta = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
       const elapsed = clock.getElapsedTime();
 
-      // Pulse wave animation for Circulation Mode
-      if (activeModelGroupRef.current) {
-        const vesselsGrp = activeModelGroupRef.current.getObjectByName('vesselsGroup');
-        if (vesselsGrp && vesselsGrp.visible) {
-          vesselsGrp.traverse((child) => {
+      // Flow particle kinematics along arterial and venous splines
+      if (circulationParticlesGroupRef.current) {
+        const isCircActive = layersRef.current.circulationMode && activeSystem !== 'organ';
+        circulationParticlesGroupRef.current.visible = isCircActive;
+
+        if (isCircActive && isCirculationPlayingRef.current) {
+          const speedFactor = circulationBpmRef.current / 72.0;
+          const dummy = new THREE.Object3D();
+          const tempVec = new THREE.Vector3();
+          const filter = layersRef.current.vesselFilter;
+
+          // Arterial Particles (Oxygenated: Heart -> Periphery)
+          if (arterialMeshRef.current) {
+            const showArteries = filter === 'all' || filter === 'arteries';
+            arterialMeshRef.current.visible = showArteries;
+            if (showArteries) {
+              const particles = arterialParticlesRef.current;
+              for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                p.progress = (p.progress + delta * p.speed * speedFactor) % 1.0;
+                const spline = CIRCULATION_SPLINES[p.splineKey];
+                if (spline) {
+                  spline.getPointAt(p.progress, tempVec);
+                  dummy.position.copy(tempVec);
+                  dummy.scale.setScalar(p.size);
+                  dummy.updateMatrix();
+                  arterialMeshRef.current.setMatrixAt(i, dummy.matrix);
+                }
+              }
+              arterialMeshRef.current.instanceMatrix.needsUpdate = true;
+            }
+          }
+
+          // Venous Particles (Deoxygenated: Periphery -> Right Atrium)
+          if (venousMeshRef.current) {
+            const showVeins = filter === 'all' || filter === 'veins';
+            venousMeshRef.current.visible = showVeins;
+            if (showVeins) {
+              const particles = venousParticlesRef.current;
+              for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                p.progress = (p.progress + delta * p.speed * speedFactor) % 1.0;
+                const spline = CIRCULATION_SPLINES[p.splineKey];
+                if (spline) {
+                  spline.getPointAt(p.progress, tempVec);
+                  dummy.position.copy(tempVec);
+                  dummy.scale.setScalar(p.size);
+                  dummy.updateMatrix();
+                  venousMeshRef.current.setMatrixAt(i, dummy.matrix);
+                }
+              }
+              venousMeshRef.current.instanceMatrix.needsUpdate = true;
+            }
+          }
+        }
+      }
+
+      // Synchronized vessel emissive pulse wave animation for Circulation Mode
+      if (activeModelGroupRef.current && isCirculationPlayingRef.current && layersRef.current.circulationMode) {
+        const speedFactor = circulationBpmRef.current / 72.0;
+        const pulseGroup = (grp: THREE.Object3D) => {
+          grp.traverse((child) => {
             if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
               const vType = child.userData.vesselType;
               if (vType === 'artery') {
-                const wave = Math.sin(elapsed * 4.5 - child.position.y * 1.5);
+                const wave = Math.sin(elapsed * 4.5 * speedFactor - child.position.y * 1.5);
                 child.material.emissiveIntensity = 0.25 + 0.35 * Math.max(0, wave);
               } else if (vType === 'vein') {
-                const wave = Math.sin(elapsed * 4.0 + child.position.y * 1.5);
+                const wave = Math.sin(elapsed * 4.0 * speedFactor + child.position.y * 1.5);
                 child.material.emissiveIntensity = 0.2 + 0.3 * Math.max(0, wave);
               }
             }
           });
-        }
+        };
+        const vesselsGrp = activeModelGroupRef.current.getObjectByName('vesselsGroup');
+        const procVesselsGrp = activeModelGroupRef.current.getObjectByName('proceduralVesselsGroup');
+        if (vesselsGrp && vesselsGrp.visible) pulseGroup(vesselsGrp);
+        if (procVesselsGrp && procVesselsGrp.visible) pulseGroup(procVesselsGrp);
       }
 
       // Smooth camera interpolation if transitioning
@@ -564,7 +775,20 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
                 canonicalId.includes('aorta') ||
                 canonicalId.includes('trunk');
 
+              const system =
+                key === 'muscles'
+                  ? 'muscular'
+                  : key === 'vessels'
+                  ? 'cardiovascular'
+                  : key === 'spinal-cord' || key === 'nervous'
+                  ? 'nervous'
+                  : key.startsWith('organ_') || key === 'organs'
+                  ? 'organ'
+                  : 'skeletal';
+
               child.userData = {
+                layerKey: key,
+                system,
                 structureId: canonicalId,
                 rawName: child.name,
                 structure: struct,
@@ -612,9 +836,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
           activeModelGroupRef.current = organGroup;
           scene.add(organGroup);
 
-          const sil = scene.getObjectByName('silhouetteGroup');
-          if (sil) sil.visible = false;
-
           setLoadingProgress(null);
           updateMeshMaterials(organGroup);
         })
@@ -629,6 +850,52 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
     // Case 2: Full-Body Anatomy Views (All Systems, Cardiovascular, Skeletal, Muscular, Nervous)
     const compositeGroup = new THREE.Group();
     compositeGroup.name = 'compositeAnatomyGroup';
+
+    const loadOrgansComposite = async (): Promise<{ name: string; group: THREE.Group }> => {
+      const organsGroup = new THREE.Group();
+      organsGroup.name = 'organsGroup';
+
+      await Promise.all(
+        COMPOSITE_ORGANS.map(async (spec) => {
+          try {
+            const organRoot = await loadGlbCached(`/models/organs/${spec.fileName}`, `organ_${spec.id}`);
+            const organWrapper = new THREE.Group();
+            organWrapper.name = `organ_${spec.id}_wrapper`;
+
+            const box = new THREE.Box3().setFromObject(organRoot);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const scaleFactor = maxDim > 0 ? spec.targetScale / maxDim : 0.2;
+
+            organRoot.position.set(-center.x, -center.y, -center.z);
+            organWrapper.add(organRoot);
+            organWrapper.scale.set(scaleFactor, scaleFactor, scaleFactor);
+            organWrapper.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+
+            organRoot.traverse((child) => {
+              if (child instanceof THREE.Mesh) {
+                child.userData.organId = spec.id;
+                child.userData.layerKey = 'organs';
+                child.userData.system = 'organ';
+                child.userData.defaultOrganColor = spec.baseColor;
+                if (!child.userData.structureId) {
+                  child.userData.structureId = spec.id;
+                }
+              }
+            });
+
+            organsGroup.add(organWrapper);
+          } catch (err) {
+            console.warn(`Failed to preload organ ${spec.id} for composite:`, err);
+          }
+        })
+      );
+
+      return { name: 'organs', group: organsGroup };
+    };
 
     const loadTasks: Promise<{ name: string; group: THREE.Group }>[] = [
       loadGlbCached('/models/skeleton.glb', 'skeleton').then((g) => {
@@ -651,10 +918,36 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
       }),
       loadGlbCached('/models/spinal-cord.glb', 'spinal-cord').then((g) => {
         g.name = 'nervousGroup';
-        g.scale.set(0.7096, 0.7096, 0.7096);
-        g.position.set(0, 0, 0);
+        g.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            const rawName = (child.name || '').toLowerCase();
+            const isDuplicateBone =
+              rawName.startsWith('vertebra-') ||
+              rawName === 'sacrum' ||
+              rawName.startsWith('disc-') ||
+              rawName === 'vertebral-arteries';
+            if (isDuplicateBone) {
+              child.visible = false;
+              child.userData.excludeFromRaycast = true;
+            } else {
+              child.userData.layerKey = 'nervous';
+              child.userData.system = 'nervous';
+            }
+          }
+        });
+        g.scale.set(0.272, 0.272, 0.272);
+        g.position.set(0.0, 0.915, -0.14);
         return { name: 'nervous', group: g };
-      })
+      }),
+      Promise.resolve({
+        name: 'proceduralNervous',
+        group: createProceduralAnatomyGroup(NERVE_CURVE_SPECS, 'proceduralNervousGroup')
+      }),
+      Promise.resolve({
+        name: 'proceduralVessels',
+        group: createProceduralAnatomyGroup(VESSEL_CURVE_SPECS, 'proceduralVesselsGroup')
+      }),
+      loadOrgansComposite()
     ];
 
     Promise.all(loadTasks)
@@ -669,9 +962,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
 
         activeModelGroupRef.current = compositeGroup;
         scene.add(compositeGroup);
-
-        const sil = scene.getObjectByName('silhouetteGroup');
-        if (sil) sil.visible = isSilhouetteVisible;
 
         setLoadingProgress(null);
         setLoadError(null);
@@ -695,15 +985,27 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
       const musclesGrp = rootGroup.getObjectByName('musclesGroup');
       const vesselsGrp = rootGroup.getObjectByName('vesselsGroup');
       const nervousGrp = rootGroup.getObjectByName('nervousGroup');
+      const organsGrp = rootGroup.getObjectByName('organsGroup');
+      const procNervousGrp = rootGroup.getObjectByName('proceduralNervousGroup');
+      const procVesselsGrp = rootGroup.getObjectByName('proceduralVesselsGroup');
 
       if (skeletonGrp) skeletonGrp.visible = layers.skeletal;
       if (musclesGrp) musclesGrp.visible = layers.muscular;
       if (vesselsGrp) vesselsGrp.visible = layers.cardiovascular;
       if (nervousGrp) nervousGrp.visible = layers.nervous;
+      if (organsGrp) organsGrp.visible = layers.organs;
+      if (procNervousGrp) procNervousGrp.visible = layers.nervous;
+      if (procVesselsGrp) procVesselsGrp.visible = layers.cardiovascular;
 
       // Traverse all meshes to apply medical PBR shading
       rootGroup.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
+
+        // Never display excluded duplicate bones or utility geometry
+        if (obj.userData.excludeFromRaycast) {
+          obj.visible = false;
+          return;
+        }
 
         const structId = obj.userData.structureId || obj.name;
         const canonicalId = resolveCanonicalStructureId(structId);
@@ -744,23 +1046,33 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
         let metalness = 0.06;
         let opacity = 1.0;
         let transparent = false;
+        let depthWrite = true;
 
-        // Check which system this mesh belongs to
-        const parentName = obj.parent?.name || '';
-        const isMuscleLayer = parentName === 'musclesGroup' || activeSystem === 'muscular';
-        const isVesselLayer = parentName === 'vesselsGroup' || activeSystem === 'cardiovascular';
-        const isNervousLayer = parentName === 'nervousGroup' || activeSystem === 'nervous';
+        // Check which system this mesh belongs to using tagged layerKey / system
+        const system = obj.userData.system;
+        const layerKey = obj.userData.layerKey;
+        const isMuscleLayer = system === 'muscular' || layerKey === 'muscles';
+        const isVesselLayer = system === 'cardiovascular' || layerKey === 'vessels';
+        const isNervousLayer = system === 'nervous' || layerKey === 'spinal-cord' || layerKey === 'nervous';
+        const isOrganLayer = system === 'organ' || (layerKey && layerKey.startsWith('organ')) || layerKey === 'organs';
 
         if (isMuscleLayer) {
-          baseColor = '#be4b58'; // Deep muscle crimson
-          roughness = 0.45;
-          // In combined view with bones/vessels visible, make muscles semi-translucent shell
-          if (activeSystem === 'all' && (layers.skeletal || layers.cardiovascular || layers.nervous)) {
-            opacity = 0.32;
+          baseColor = '#9b2c3b'; // Natural medical anatomical muscle crimson
+          roughness = 0.52;
+          metalness = 0.04;
+          // In combined multi-system view with inner layers enabled, render muscle envelope with restrained opacity
+          if (activeSystem === 'all' && (layers.skeletal || layers.cardiovascular || layers.nervous || layers.organs)) {
+            opacity = 0.28;
             transparent = true;
+            depthWrite = false;
+          } else {
+            opacity = 1.0;
+            transparent = false;
+            depthWrite = true;
           }
         } else if (isVesselLayer) {
           roughness = 0.35;
+          metalness = 0.08;
           if (vType === 'artery') {
             baseColor = '#dc2626'; // Arterial scarlet (oxygenated)
             emissiveColor = layers.circulationMode ? 0x991b1b : 0x000000;
@@ -773,19 +1085,34 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
             baseColor = '#dc2626';
           }
         } else if (isNervousLayer) {
-          baseColor = '#eab308'; // Anatomical neural gold
-          roughness = 0.35;
-        } else if (activeSystem === 'organ') {
-          if (canonicalId === 'gallbladder') baseColor = '#10b981';
+          baseColor = '#eab308'; // Anatomical neural amber gold (restrained)
+          roughness = 0.40;
+          metalness = 0.05;
+        } else if (isOrganLayer) {
+          roughness = 0.45;
+          metalness = 0.05;
+          if (obj.userData.defaultOrganColor) {
+            baseColor = obj.userData.defaultOrganColor;
+          } else if (canonicalId === 'gallbladder') baseColor = '#059669';
           else if (canonicalId === 'biliary' || canonicalId === 'cystic') baseColor = '#059669';
-          else if (canonicalId === 'liver') baseColor = '#9a3412';
-          else if (canonicalId === 'pancreas') baseColor = '#eab308';
-          else if (canonicalId.includes('ventricle') || canonicalId.includes('atrium')) baseColor = '#e11d48';
+          else if (canonicalId === 'liver') baseColor = '#854d0e';
+          else if (canonicalId === 'pancreas') baseColor = '#d97706';
+          else if (canonicalId.includes('ventricle') || canonicalId.includes('atrium') || canonicalId.includes('heart')) baseColor = '#b91c1c';
           else if (canonicalId.includes('aorta') || canonicalId.includes('artery')) baseColor = '#dc2626';
           else if (canonicalId.includes('vein') || canonicalId.includes('vena-cava')) baseColor = '#2563eb';
           else if (canonicalId.includes('kidney')) baseColor = '#881337';
-          else if (canonicalId === 'stomach') baseColor = '#f472b6';
+          else if (canonicalId === 'spleen') baseColor = '#701a75';
+          else if (canonicalId === 'stomach') baseColor = '#f43f5e';
+          else if (canonicalId.includes('lung')) baseColor = '#fda4af';
+          else if (canonicalId.includes('brain')) baseColor = '#e2e8f0';
+          else if (canonicalId.includes('bladder')) baseColor = '#f59e0b';
+          else if (canonicalId.includes('intestin') || canonicalId.includes('colon')) baseColor = '#ea580c';
           else baseColor = '#f43f5e';
+        } else {
+          // Skeletal (Bone)
+          baseColor = '#e2d8bd'; // Bone ivory
+          roughness = 0.62;
+          metalness = 0.02;
         }
 
         // Apply Patient Clinical Records Status Overrides
@@ -794,16 +1121,22 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
           emissiveColor = isSelected ? 0xd97706 : 0x78350f;
           emissiveIntensity = isSelected ? 0.6 : 0.25;
           opacity = 1.0;
+          transparent = false;
+          depthWrite = true;
         } else if (status === 'active_concern') {
           baseColor = '#ef4444';
           emissiveColor = isSelected ? 0xb91c1c : 0x7f1d1d;
           emissiveIntensity = isSelected ? 0.7 : 0.35;
           opacity = 1.0;
+          transparent = false;
+          depthWrite = true;
         } else if (status === 'normal_finding') {
           baseColor = '#10b981';
           emissiveColor = isSelected ? 0x059669 : 0x064e3b;
           emissiveIntensity = isSelected ? 0.5 : 0.2;
           opacity = 1.0;
+          transparent = false;
+          depthWrite = true;
         }
 
         // Selection & Hover Accents
@@ -811,6 +1144,8 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
           emissiveColor = 0x38bdf8;
           emissiveIntensity = 0.65;
           opacity = 1.0;
+          transparent = false;
+          depthWrite = true;
         } else if (isHovered) {
           emissiveColor = 0xffffff;
           emissiveIntensity = 0.4;
@@ -821,6 +1156,7 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
         if (isIsolated && activeCanonId && activeCanonId !== canonicalId && activeCanonId !== structId) {
           opacity = 0.08;
           transparent = true;
+          depthWrite = false;
           roughness = 0.85;
           emissiveIntensity = 0.0;
         }
@@ -834,7 +1170,8 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
             emissive: new THREE.Color(emissiveColor),
             emissiveIntensity,
             transparent,
-            opacity
+            opacity,
+            depthWrite
           });
         } else {
           const mat = obj.material;
@@ -845,6 +1182,7 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
           mat.metalness = metalness;
           mat.transparent = transparent;
           mat.opacity = opacity;
+          mat.depthWrite = depthWrite;
           mat.needsUpdate = true;
         }
       });
@@ -873,7 +1211,12 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
 
     const visibleChildren: THREE.Object3D[] = [];
     activeModelGroupRef.current.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.visible && child.parent?.visible !== false) {
+      if (
+        child instanceof THREE.Mesh &&
+        child.visible &&
+        child.parent?.visible !== false &&
+        !child.userData.excludeFromRaycast
+      ) {
         visibleChildren.push(child);
       }
     });
@@ -929,7 +1272,12 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
 
     const visibleChildren: THREE.Object3D[] = [];
     activeModelGroupRef.current.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.visible && child.parent?.visible !== false) {
+      if (
+        child instanceof THREE.Mesh &&
+        child.visible &&
+        child.parent?.visible !== false &&
+        !child.userData.excludeFromRaycast
+      ) {
         visibleChildren.push(child);
       }
     });
@@ -1052,18 +1400,6 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
           </span>
         </div>
 
-        <button
-          onClick={toggleSilhouette}
-          className={`px-3 py-1.5 rounded-xl border text-xs font-semibold backdrop-blur-md transition-all flex items-center gap-1.5 ${
-            isSilhouetteVisible
-              ? 'bg-teal-500/20 border-teal-500/40 text-teal-300'
-              : 'bg-slate-900/80 border-slate-700/60 text-slate-400 hover:text-white'
-          }`}
-          title="Toggle translucent body outline"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Body Outline</span>
-        </button>
 
         {selectedStructureId && (
           <button
@@ -1132,51 +1468,99 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
       {/* 6. Educational Circulation Simulation Banner */}
       {layers.circulationMode && (
         <div className="absolute top-16 left-4 right-4 z-10">
-          <div className="bg-slate-900/95 backdrop-blur-md p-2.5 rounded-xl border border-teal-500/40 shadow-xl flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-teal-400" />
-                <span>Cardiovascular Circulation Mode Active</span>
-              </span>
-              <span className="hidden md:inline text-[11px] text-slate-400">
-                — Directional flow indicates standard physiological pathways (Arterial ↔ Venous)
-              </span>
+          <div className="bg-slate-900/95 backdrop-blur-md p-2.5 rounded-xl border border-teal-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-2">
+                <span className={`w-2.5 h-2.5 rounded-full ${isCirculationPlaying ? 'bg-rose-500 animate-ping' : 'bg-slate-500'}`} />
+                <span className="font-bold text-white flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-teal-400" />
+                  <span>Cardiovascular Circulation Mode</span>
+                </span>
+              </div>
+              {/* Explanatory Flow Legend */}
+              <div className="flex items-center gap-3 text-[11px] text-slate-300 bg-slate-950/60 px-2 py-0.5 rounded-lg border border-slate-800">
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 shadow-sm" />
+                  <span>Arteries (Heart → Body)</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-sky-400 shadow-sm" />
+                  <span>Veins (Return to Heart)</span>
+                </span>
+                <span className="hidden md:inline text-slate-500">|</span>
+                <span className="hidden md:inline text-teal-400 font-medium">Kinematic Flow Nodes (~120)</span>
+              </div>
             </div>
-            <div className="flex items-center gap-1 text-[11px] font-semibold">
-              <span className="text-slate-400 mr-1 hidden sm:inline">Filter:</span>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Play / Pause Toggle */}
               <button
-                onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'all' }))}
-                className={`px-2 py-0.5 rounded-lg transition-all ${
-                  layers.vesselFilter === 'all'
-                    ? 'bg-slate-700 text-white font-bold'
-                    : 'text-slate-400 hover:text-white'
+                onClick={() => setIsCirculationPlaying(!isCirculationPlaying)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                  isCirculationPlaying
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
                 }`}
+                title={isCirculationPlaying ? 'Pause flow particle kinematics' : 'Play flow particle kinematics'}
               >
-                All
+                {isCirculationPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                <span>{isCirculationPlaying ? 'Pause Flow' : 'Play Flow'}</span>
               </button>
-              <button
-                onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'arteries' }))}
-                className={`px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 ${
-                  layers.vesselFilter === 'arteries'
-                    ? 'bg-rose-600 text-white font-bold'
-                    : 'text-rose-400 hover:text-rose-300'
-                }`}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                <span>Arteries</span>
-              </button>
-              <button
-                onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'veins' }))}
-                className={`px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 ${
-                  layers.vesselFilter === 'veins'
-                    ? 'bg-blue-600 text-white font-bold'
-                    : 'text-blue-400 hover:text-blue-300'
-                }`}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                <span>Veins</span>
-              </button>
+
+              {/* BPM Speed Selector */}
+              <div className="flex items-center gap-1 bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-700 text-[11px]">
+                <Gauge className="w-3 h-3 text-teal-400" />
+                <span className="text-slate-400">Rate:</span>
+                {[60, 72, 90].map((bpm) => (
+                  <button
+                    key={bpm}
+                    onClick={() => setCirculationBpm(bpm)}
+                    className={`px-1.5 py-0.2 rounded font-bold transition-all ${
+                      circulationBpm === bpm
+                        ? 'bg-teal-500 text-slate-950 shadow-xs'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {bpm}
+                  </button>
+                ))}
+              </div>
+
+              {/* Filter */}
+              <div className="flex items-center gap-1 text-[11px] font-semibold pl-1 border-l border-slate-700">
+                <button
+                  onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'all' }))}
+                  className={`px-2 py-0.5 rounded-lg transition-all ${
+                    layers.vesselFilter === 'all'
+                      ? 'bg-slate-700 text-white font-bold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'arteries' }))}
+                  className={`px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 ${
+                    layers.vesselFilter === 'arteries'
+                      ? 'bg-rose-600 text-white font-bold'
+                      : 'text-rose-400 hover:text-rose-300'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>Arteries</span>
+                </button>
+                <button
+                  onClick={() => setLayers((prev) => ({ ...prev, vesselFilter: 'veins' }))}
+                  className={`px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 ${
+                    layers.vesselFilter === 'veins'
+                      ? 'bg-blue-600 text-white font-bold'
+                      : 'text-blue-400 hover:text-blue-300'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                  <span>Veins</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1265,6 +1649,19 @@ export const Anatomy3DCanvas: React.FC<Anatomy3DCanvasProps> = ({
             >
               <span>🧠 Nerves (63)</span>
               {layers.nervous && <Check className="w-3 h-3 text-yellow-200" />}
+            </button>
+
+            {/* Internal Organs Layer Toggle */}
+            <button
+              onClick={() => setLayers((prev) => ({ ...prev, organs: !prev.organs }))}
+              className={`px-3 py-1 rounded-xl font-semibold transition-all flex items-center gap-1.5 border ${
+                layers.organs
+                  ? 'bg-emerald-600/80 border-emerald-500 text-white shadow-xs'
+                  : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>🫁 Organs (11)</span>
+              {layers.organs && <Check className="w-3 h-3 text-emerald-200" />}
             </button>
 
             <div className="h-4 w-px bg-slate-700 mx-1 hidden sm:block" />

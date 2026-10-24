@@ -192,6 +192,7 @@ class HealthDataStore {
     this.restoreSession();
     this.restoreFinanceState();
     this.restoreWellbeingState();
+    this.restoreVitalsState();
     this.initBeds();
   }
 
@@ -204,6 +205,28 @@ class HealthDataStore {
           this.wellbeingCheckIns = parsed;
         }
       }
+    } catch {
+      // storage quota fallback
+    }
+  }
+
+  private restoreVitalsState() {
+    try {
+      const saved = localStorage.getItem('aegishealth_clinical_vitals');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.clinicalVitals = parsed;
+        }
+      }
+    } catch {
+      // storage quota fallback
+    }
+  }
+
+  private persistVitalsState() {
+    try {
+      localStorage.setItem('aegishealth_clinical_vitals', JSON.stringify(this.clinicalVitals));
     } catch {
       // storage quota fallback
     }
@@ -1232,11 +1255,25 @@ class HealthDataStore {
     checkIn: Omit<PatientWellbeingCheckIn, 'id' | 'timestamp' | 'date' | 'time'>
   ): PatientWellbeingCheckIn {
     const now = new Date();
+    const nowIso = now.toISOString();
+
+    // Prevent immediate duplicate submissions (e.g. double click within 3s)
+    const recentDuplicate = this.wellbeingCheckIns.find(
+      (w) =>
+        w.patientId === checkIn.patientId &&
+        w.painLevel === checkIn.painLevel &&
+        w.mood === checkIn.mood &&
+        Math.abs(new Date(w.timestamp).getTime() - now.getTime()) < 3000
+    );
+    if (recentDuplicate) {
+      return recentDuplicate;
+    }
+
     const newRecord: PatientWellbeingCheckIn = {
       ...checkIn,
       id: `wb_${Date.now()}`,
-      timestamp: now.toISOString(),
-      date: now.toISOString().slice(0, 10),
+      timestamp: nowIso,
+      date: nowIso.slice(0, 10),
       time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
     this.wellbeingCheckIns = [newRecord, ...this.wellbeingCheckIns];
@@ -1245,8 +1282,65 @@ class HealthDataStore {
     } catch {
       // ignore
     }
+
+    // Automatically create a corresponding ClinicalVitalRecord for Progress tracking and graphs
+    const patientVitals = this.getClinicalVitals(checkIn.patientId);
+    const sorted = [...patientVitals].sort(
+      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+    );
+    const prevVital = sorted.length > 0 ? sorted[sorted.length - 1] : undefined;
+
+    let mappedMobility: 'independent' | 'assisted' | 'bed_rest' = 'independent';
+    if (checkIn.mobilityStatus === 'resting') mappedMobility = 'bed_rest';
+    else if (checkIn.mobilityStatus === 'moving_around_home') mappedMobility = 'assisted';
+    else mappedMobility = 'independent';
+
+    const patient = this.patients.find((p) => p.id === checkIn.patientId) || this.getSelectedPatient();
+
+    const newVital: ClinicalVitalRecord = {
+      id: `vit_patient_${Date.now()}`,
+      patientId: checkIn.patientId,
+      timestamp: nowIso,
+      date: nowIso.slice(0, 10),
+      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      dayLabel: `Daily Progress Entry (${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})`,
+      systolicBP: prevVital?.systolicBP ?? 118,
+      diastolicBP: prevVital?.diastolicBP ?? 76,
+      heartRate: prevVital?.heartRate ?? 70,
+      temperature: prevVital?.temperature ?? 36.6,
+      oxygenSaturation: prevVital?.oxygenSaturation ?? 99,
+      painLevel: checkIn.painLevel,
+      mobilityStatus: mappedMobility,
+      mobilityDescription: `Self-reported mobility: ${checkIn.mobilityStatus.replace(/_/g, ' ')}.`,
+      recordedBy: {
+        name: patient.name,
+        role: 'Patient (Self-Reported Progress)'
+      },
+      clinicalNotes: checkIn.notes
+        ? checkIn.notes
+        : `Daily self-reported progress check-in: Mood ${checkIn.mood}, Energy ${checkIn.energyLevel}/5, Pain ${checkIn.painLevel}/10, Mobility ${checkIn.mobilityStatus.replace(/_/g, ' ')}.`,
+      woundHealingStatus: 'healing_well',
+      woundNotes: 'Patient progress report recorded.'
+    };
+
+    this.clinicalVitals = [...this.clinicalVitals, newVital];
+    this.persistVitalsState();
+
     this.notify();
     return newRecord;
+  }
+
+  recordClinicalVital(vital: Omit<ClinicalVitalRecord, 'id' | 'timestamp'>): ClinicalVitalRecord {
+    const now = new Date();
+    const newVital: ClinicalVitalRecord = {
+      ...vital,
+      id: `vit_${Date.now()}`,
+      timestamp: now.toISOString()
+    };
+    this.clinicalVitals = [...this.clinicalVitals, newVital];
+    this.persistVitalsState();
+    this.notify();
+    return newVital;
   }
 
   getSimulatedTime(): string {
@@ -2548,6 +2642,18 @@ class HealthDataStore {
       accessedAt: new Date().toISOString(),
       encounterId: this.getSelectedPatient().currentEncounterId
     });
+  }
+
+  addNotification(notification: Omit<AppNotification, 'id' | 'timestamp' | 'isRead'>): AppNotification {
+    const newNotif: AppNotification = {
+      ...notification,
+      id: `notif_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      timestamp: new Date().toISOString(),
+      isRead: false
+    };
+    this.notifications.unshift(newNotif);
+    this.notify();
+    return newNotif;
   }
 
   markNotificationRead(id: string) {

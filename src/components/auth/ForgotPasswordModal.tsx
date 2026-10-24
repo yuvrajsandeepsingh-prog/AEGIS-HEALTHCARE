@@ -22,8 +22,6 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  if (!isOpen) return null;
-
   const [step, setStep] = useState<'email' | 'code' | 'success'>('email');
   const [email, setEmail] = useState('patient@aegishealth.demo');
   const [code, setCode] = useState('');
@@ -31,6 +29,8 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (!isOpen) return null;
 
   const handleRequestCode = (e: React.FormEvent) => {
     e.preventDefault();

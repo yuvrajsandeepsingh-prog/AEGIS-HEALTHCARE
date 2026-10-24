@@ -230,7 +230,7 @@ export const ORGAN_STRUCTURES: AnatomicalStructure[] = [
     position: [0, 0, 0]
   },
   {
-    id: 'ascending-aorta',
+    id: 'cardiac-aorta',
     name: 'Aorta & Aortic Arch',
     latinName: 'Aorta ascendens & Arcus aortae',
     system: 'organ',

@@ -1,23 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Home,
-  Pill,
-  FileText,
-  FlaskConical,
-  Compass,
-  Calendar,
-  MessageSquare,
-  ShieldCheck,
-  Bell,
-  Eye,
-  User,
-  AlertCircle,
   Activity,
-  Dna
+  FileText,
+  MessageSquare,
+  Dna,
+  ShieldAlert,
+  ChevronDown,
+  ChevronRight,
+  Pill,
+  Calendar,
+  Compass,
+  ShieldCheck,
+  Eye,
+  AlertCircle
 } from 'lucide-react';
 
 export type PatientTab =
   | 'home'
+  | 'care'
   | 'body_map'
   | 'health_progress'
   | 'medications'
@@ -42,114 +43,259 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
   onTabChange,
   pendingConfirmationsCount
 }) => {
-  const navItems: Array<{
-    id: PatientTab;
-    label: string;
-    icon: React.ElementType;
-    badge?: number | string;
-    badgeColor?: string;
-  }> = [
-    { id: 'home', label: 'Home (Medications)', icon: Home },
-    {
-      id: 'body_map',
-      label: 'My Body Map (3D)',
-      icon: Dna,
-      badge: '3D',
-      badgeColor: 'text-indigo-700 bg-indigo-50'
-    },
-    {
-      id: 'health_progress',
-      label: 'Health Progress',
-      icon: Activity,
-      badge: 'Active',
-      badgeColor: 'text-teal-700 bg-teal-50'
-    },
-    { id: 'medications', label: 'My Medications', icon: Pill },
-    { id: 'records', label: 'Medical Records', icon: FileText },
-    { id: 'reports', label: 'Reports & Tests', icon: FlaskConical },
-    { id: 'journey', label: 'My Hospital Journey', icon: Compass },
+  // Determine if Care group or Records group is active
+  const isCareGroupActive = [
+    'care',
+    'medications',
+    'appointments',
+    'health_progress',
+    'journey',
+    'consent'
+  ].includes(activeTab);
+
+  const isRecordsGroupActive = ['records', 'reports', 'access_history'].includes(activeTab);
+
+  // Allow expanding/collapsing sub-menus
+  const [careExpanded, setCareExpanded] = useState(true);
+  const [recordsExpanded, setRecordsExpanded] = useState(true);
+
+  const careSubItems: Array<{ id: PatientTab; label: string; icon: React.ElementType }> = [
+    { id: 'medications', label: 'Medications & Stock', icon: Pill },
     { id: 'appointments', label: 'Appointments & Follow-ups', icon: Calendar },
-    { id: 'doctor_contact', label: 'Doctor Contact', icon: MessageSquare },
-    {
-      id: 'consent',
-      label: 'Consent & Procedures',
-      icon: ShieldCheck,
-      badge: '1 Pending',
-      badgeColor: 'text-amber-700 bg-amber-50'
-    },
-    {
-      id: 'notifications',
-      label: 'Notifications & Alerts',
-      icon: Bell,
-      badge: pendingConfirmationsCount > 0 ? `${pendingConfirmationsCount} Action` : undefined,
-      badgeColor: 'text-rose-700 bg-rose-50'
-    },
-    { id: 'access_history', label: 'Data Access History', icon: Eye },
-    { id: 'profile', label: 'Profile & Emergency SOS', icon: User }
+    { id: 'health_progress', label: 'Recovery Progress', icon: Activity },
+    { id: 'journey', label: 'Hospital Journey', icon: Compass },
+    { id: 'consent', label: 'Consent & Procedures', icon: ShieldCheck }
+  ];
+
+  const recordsSubItems: Array<{ id: PatientTab; label: string; icon: React.ElementType }> = [
+    { id: 'records', label: 'Medical Records & Reports', icon: FileText },
+    { id: 'access_history', label: 'Data Access History', icon: Eye }
   ];
 
   return (
-    <aside className="w-full lg:w-64 shrink-0 bg-white border-r border-slate-200 lg:min-h-[calc(100vh-4rem)] p-3">
-      {/* Patient Mini Card */}
-      <div className="p-3 mb-3 bg-gradient-to-br from-teal-50/70 via-slate-50 to-indigo-50/50 rounded-xl border border-teal-100/60 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold text-sm shadow-2xs">
-            DV
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold text-slate-900 text-xs truncate">David Vance</div>
-            <div className="text-[11px] text-slate-500 flex items-center gap-1">
-              <span>MRN #PT-84291</span>
-              <span>·</span>
-              <span className="text-teal-700 font-medium">Post-Op Day 4</span>
+    <aside className="w-full lg:w-64 shrink-0 bg-white border-r border-stone-200/80 lg:min-h-[calc(100vh-4rem)] p-3.5 flex flex-col justify-between">
+      <div className="space-y-4">
+        {/* Patient Recovery Identity Card */}
+        <div className="p-3 bg-stone-50/80 rounded-2xl border border-stone-200/70 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+              DV
+            </div>
+            <div className="min-w-0">
+              <div className="font-semibold text-stone-900 text-xs truncate">David Vance</div>
+              <div className="text-[11px] text-stone-500 flex items-center gap-1.5">
+                <span>MRN #PT-84291</span>
+                <span>·</span>
+                <span className="text-teal-700 font-medium">Post-Op Day 4</span>
+              </div>
             </div>
           </div>
+
+          {pendingConfirmationsCount > 0 && (
+            <button
+              onClick={() => onTabChange('home')}
+              className="mt-2.5 pt-2 w-full border-t border-stone-200/60 flex items-center justify-between text-[11px] text-teal-800 font-medium hover:text-teal-900 text-left"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span className="truncate">Care confirmation waiting</span>
+              </div>
+              <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-semibold shrink-0">
+                Action
+              </span>
+            </button>
+          )}
         </div>
 
-        {pendingConfirmationsCount > 0 && (
-          <div className="mt-2.5 pt-2 border-t border-teal-100/60 flex items-center gap-1.5 text-[11px] text-indigo-700 font-medium">
-            <AlertCircle className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-            <span>Care confirmation waiting</span>
+        {/* Primary Navigation — 4 Simplified Core Items */}
+        <nav className="space-y-1">
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+            Navigation
           </div>
-        )}
+
+          {/* 1. Home */}
+          <button
+            onClick={() => onTabChange('home')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'home'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Home className={`w-4 h-4 ${activeTab === 'home' ? 'text-white' : 'text-stone-400'}`} />
+              <span>Home</span>
+            </div>
+          </button>
+
+          {/* 2. Care (with collapsible sub-items) */}
+          <div>
+            <div
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isCareGroupActive
+                  ? 'bg-teal-50 text-teal-900 border border-teal-200/60'
+                  : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+              }`}
+              onClick={() => {
+                if (!isCareGroupActive) {
+                  onTabChange('medications');
+                }
+                setCareExpanded(!careExpanded);
+              }}
+            >
+              <div className="flex items-center gap-2.5">
+                <Activity className={`w-4 h-4 ${isCareGroupActive ? 'text-teal-700' : 'text-stone-400'}`} />
+                <span>Care</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {pendingConfirmationsCount > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                )}
+                {careExpanded ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                )}
+              </div>
+            </div>
+
+            {/* Care Sub-navigation */}
+            {careExpanded && (
+              <div className="ml-3 pl-3 border-l border-stone-200/80 my-1 space-y-0.5">
+                {careSubItems.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = activeTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      onClick={() => onTabChange(sub.id)}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all ${
+                        isSubActive
+                          ? 'bg-teal-700 text-white font-semibold shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/60'
+                      }`}
+                    >
+                      <SubIcon className={`w-3.5 h-3.5 ${isSubActive ? 'text-white' : 'text-stone-400'}`} />
+                      <span className="truncate">{sub.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Records (consolidated single source for reports & records) */}
+          <div>
+            <div
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isRecordsGroupActive
+                  ? 'bg-teal-50 text-teal-900 border border-teal-200/60'
+                  : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+              }`}
+              onClick={() => {
+                if (!isRecordsGroupActive) {
+                  onTabChange('records');
+                }
+                setRecordsExpanded(!recordsExpanded);
+              }}
+            >
+              <div className="flex items-center gap-2.5">
+                <FileText className={`w-4 h-4 ${isRecordsGroupActive ? 'text-teal-700' : 'text-stone-400'}`} />
+                <span>Records</span>
+              </div>
+              {recordsExpanded ? (
+                <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+              )}
+            </div>
+
+            {/* Records Sub-navigation */}
+            {recordsExpanded && (
+              <div className="ml-3 pl-3 border-l border-stone-200/80 my-1 space-y-0.5">
+                {recordsSubItems.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = activeTab === sub.id || (sub.id === 'records' && activeTab === 'reports');
+                  return (
+                    <button
+                      key={sub.id}
+                      onClick={() => onTabChange(sub.id)}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all ${
+                        isSubActive
+                          ? 'bg-teal-700 text-white font-semibold shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/60'
+                      }`}
+                    >
+                      <SubIcon className={`w-3.5 h-3.5 ${isSubActive ? 'text-white' : 'text-stone-400'}`} />
+                      <span className="truncate">{sub.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Care Team */}
+          <button
+            onClick={() => onTabChange('doctor_contact')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'doctor_contact'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <MessageSquare className={`w-4 h-4 ${activeTab === 'doctor_contact' ? 'text-white' : 'text-stone-400'}`} />
+              <span>Care Team</span>
+            </div>
+          </button>
+        </nav>
+
+        {/* Secondary Quick Access */}
+        <div className="pt-2 border-t border-stone-100 space-y-1">
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+            Visual Anatomy & Tools
+          </div>
+
+          <button
+            onClick={() => onTabChange('body_map')}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'body_map'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Dna className={`w-4 h-4 ${activeTab === 'body_map' ? 'text-white' : 'text-teal-600'}`} />
+              <span>My Body Map</span>
+            </div>
+            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+              activeTab === 'body_map' ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-800'
+            }`}>
+              3D
+            </span>
+          </button>
+
+          <button
+            onClick={() => onTabChange('profile')}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'profile'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100/70'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <ShieldAlert className={`w-4 h-4 ${activeTab === 'profile' ? 'text-white' : 'text-stone-400'}`} />
+              <span>Profile & Emergency SOS</span>
+            </div>
+          </button>
+        </div>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="space-y-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onTabChange(item.id)}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-                isActive
-                  ? 'bg-teal-600 text-white shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span className="truncate">{item.label}</span>
-              </div>
-              {item.badge && !isActive && (
-                <span
-                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 ${item.badgeColor || 'bg-slate-100 text-slate-600'}`}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
       {/* Hospital Identity Footer */}
-      <div className="mt-6 pt-4 border-t border-slate-100 px-2 text-[11px] text-slate-400 space-y-1">
-        <p className="font-medium text-slate-600">St. Jude Medical Center</p>
-        <p>Ward 4B · Attending: Dr. A. Chen</p>
-        <p className="text-[10px] text-slate-400">Enc: #10492 · Fictional Demonstration Record</p>
+      <div className="pt-4 border-t border-stone-100 px-2 text-[11px] text-stone-400 space-y-0.5">
+        <p className="font-semibold text-stone-600">St. Jude Medical Center</p>
+        <p className="text-[10px]">Continuous Care & Recovery Portal</p>
       </div>
     </aside>
   );

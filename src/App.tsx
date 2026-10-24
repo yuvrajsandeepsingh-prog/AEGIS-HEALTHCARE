@@ -10,6 +10,7 @@ import { AiMedicalDrawer } from './components/ai/AiMedicalDrawer';
 import { DemoQaPanel } from './components/common/DemoQaPanel';
 import { PatientSidebar, PatientTab } from './components/layout/PatientSidebar';
 import { PatientHome } from './components/patient/PatientHome';
+import { PatientCareNav } from './components/patient/PatientCareNav';
 import { HealthProgressSection } from './components/patient/HealthProgressSection';
 import { PatientBodyMap } from './components/anatomy/PatientBodyMap';
 import { PatientMedicationsTab } from './components/patient/PatientMedicationsTab';
@@ -82,9 +83,11 @@ export default function App() {
     } else if (item.type === 'low_stock' || item.type === 'medication_due') {
       setPatientTab('medications');
     } else if (item.type === 'lab_ready') {
-      setPatientTab('reports');
+      setPatientTab('records');
     }
   };
+
+  const isCareTab = ['care', 'medications', 'appointments', 'health_progress', 'journey', 'consent'].includes(patientTab);
 
   return (
     <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
@@ -116,6 +119,14 @@ export default function App() {
 
             {/* Patient Main Content Area */}
             <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+              {/* Care sub-navigation bar when navigating within Care hub */}
+              {isCareTab && (
+                <PatientCareNav
+                  activeTab={patientTab === 'care' ? 'medications' : patientTab}
+                  onTabChange={(tab) => setPatientTab(tab)}
+                />
+              )}
+
               {patientTab === 'home' && (
                 <PatientHome
                   onNavigateToTab={(tab) => setPatientTab(tab)}
@@ -133,9 +144,8 @@ export default function App() {
                   onOpenDoctorContact={() => setPatientTab('doctor_contact')}
                 />
               )}
-              {patientTab === 'medications' && <PatientMedicationsTab />}
-              {patientTab === 'records' && <PatientRecords />}
-              {patientTab === 'reports' && <PatientRecords />}
+              {(patientTab === 'medications' || patientTab === 'care') && <PatientMedicationsTab />}
+              {(patientTab === 'records' || patientTab === 'reports') && <PatientRecords />}
               {patientTab === 'journey' && <PatientJourney />}
               {patientTab === 'appointments' && <PatientAppointments />}
               {patientTab === 'doctor_contact' && <PatientDoctorContact />}

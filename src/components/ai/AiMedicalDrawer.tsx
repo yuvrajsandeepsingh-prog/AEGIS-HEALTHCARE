@@ -33,8 +33,6 @@ interface ChatMessage {
 }
 
 export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
-
   const currentUser = healthStore.getCurrentUser();
   const patient = healthStore.getSelectedPatient();
   const reports = healthStore.getReports(patient.id);
@@ -63,10 +61,12 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
   };
 
   useEffect(() => {
-    if (activeTab === 'ask_ai') {
+    if (activeTab === 'ask_ai' && isOpen) {
       scrollToBottom();
     }
-  }, [chatMessages, isLoading, activeTab]);
+  }, [chatMessages, isLoading, activeTab, isOpen]);
+
+  if (!isOpen) return null;
 
   // Asynchronous API call to real server-side Gemini integration
   const executeQuery = async (userText: string, isRetry: boolean = false) => {

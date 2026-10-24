@@ -48,8 +48,6 @@ export const NewAdmissionModal: React.FC<NewAdmissionModalProps> = ({
   onAdmit,
   initialRoomNumber
 }) => {
-  if (!isOpen) return null;
-
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
   const [selectedExistingId, setSelectedExistingId] = useState(
     existingPatients.find((p) => p.admissionStatus !== 'admitted')?.id || existingPatients[0]?.id || ''
@@ -72,6 +70,8 @@ export const NewAdmissionModal: React.FC<NewAdmissionModalProps> = ({
       setRoomNumber(initialRoomNumber);
     }
   }, [initialRoomNumber]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

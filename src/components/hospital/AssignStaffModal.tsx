@@ -30,8 +30,6 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
   nurses,
   onConfirmAssignment
 }) => {
-  if (!isOpen) return null;
-
   const admittedPatients = allPatients.filter((p) => p.admissionStatus === 'admitted');
   const [selectedPatientId, setSelectedPatientId] = useState<string>(
     patient?.id || admittedPatients[0]?.id || allPatients[0]?.id || ''
@@ -49,6 +47,16 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
     currentPatient?.assignedNurseId || approvedNurses[0]?.id || nurses[0]?.id || ''
   );
   const [reason, setReason] = useState('Routine Clinical Roster & Care Team Rebalancing');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      if (patient?.id) {
+        setSelectedPatientId(patient.id);
+      }
+    }
+  }, [isOpen, patient]);
+
+  if (!isOpen) return null;
 
   const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
   const selectedNurse = nurses.find((n) => n.id === selectedNurseId);

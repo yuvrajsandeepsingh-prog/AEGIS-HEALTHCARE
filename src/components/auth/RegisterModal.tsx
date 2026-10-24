@@ -30,8 +30,6 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  if (!isOpen) return null;
-
   const [role, setRole] = useState<UserRole>('patient');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -46,6 +44,8 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [createdAccount, setCreatedAccount] = useState<UserAccount | null>(null);
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

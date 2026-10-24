@@ -5,7 +5,9 @@ import {
   Thermometer,
   Wind,
   ShieldCheck,
+  ShieldAlert,
   AlertTriangle,
+  AlertCircle,
   Info,
   Calendar,
   CheckCircle2,
@@ -20,7 +22,9 @@ import {
   ChevronRight,
   Sparkles,
   HelpCircle,
-  ArrowUpRight
+  ArrowUpRight,
+  PhoneCall,
+  MessageSquare
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import { ClinicalVitalRecord, PatientWellbeingCheckIn, PatientJourneyEvent } from '../../types';
@@ -38,6 +42,14 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
   onNavigateToTab,
   onOpenDoctorContact
 }) => {
+  const [, setStoreTick] = React.useState(0);
+  React.useEffect(() => {
+    const unsubscribe = healthStore.subscribe(() => {
+      setStoreTick((t) => t + 1);
+    });
+    return unsubscribe;
+  }, []);
+
   const patient = healthStore.getSelectedPatient();
   const allVitals = healthStore.getClinicalVitals(patient.id);
   const allCheckIns = healthStore.getWellbeingCheckIns(patient.id);
@@ -56,18 +68,34 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
   const [formMobility, setFormMobility] = useState<PatientWellbeingCheckIn['mobilityStatus']>('moving_around_home');
   const [formNotes, setFormNotes] = useState('');
   const [checkInSuccessMsg, setCheckInSuccessMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Pain Alert Modal States
+  const [showSeverePainModal, setShowSeverePainModal] = useState(false);
+  const [showHighPainModal, setShowHighPainModal] = useState(false);
+  const [submittedPainLevel, setSubmittedPainLevel] = useState<number>(0);
+  const [showEmergencyHelpDrawer, setShowEmergencyHelpDrawer] = useState(false);
 
   // SVG gradient ID for chart
   const gradientId = useId();
 
-  // Filter vitals by time range
+  // Filter vitals by time range (sorted chronologically)
   const filteredVitals = React.useMemo(() => {
-    if (timeFilter === 'all') return allVitals;
-    // Current reference date is 2026-10-10
-    const nowTimestamp = new Date('2026-10-10T23:59:59Z').getTime();
+    // Strictly sort all vitals for this patient chronologically by timestamp
+    const sorted = [...allVitals].sort(
+      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+    );
+
+    if (timeFilter === 'all') return sorted;
+
+    // Dynamically calculate cutoff relative to current date or the newest entry timestamp
+    const newestTime = sorted.length > 0
+      ? Math.max(Date.now(), new Date(sorted[sorted.length - 1].timestamp).getTime())
+      : Date.now();
     const days = timeFilter === '7d' ? 7 : 30;
-    const cutoff = nowTimestamp - days * 24 * 60 * 60 * 1000;
-    return allVitals.filter((v) => new Date(v.timestamp).getTime() >= cutoff);
+    const cutoff = newestTime - days * 24 * 60 * 60 * 1000;
+
+    return sorted.filter((v) => new Date(v.timestamp).getTime() >= cutoff);
   }, [allVitals, timeFilter]);
 
   // Current and previous vitals for diff calculations
@@ -232,23 +260,51 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
   // Handle submitting a patient-reported check-in
   const handleSubmitCheckIn = (e: React.FormEvent) => {
     e.preventDefault();
-    healthStore.recordWellbeingCheckIn({
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+
+    const painVal = formPain;
+
+    const newRecord = healthStore.recordWellbeingCheckIn({
       patientId: patient.id,
       mood: formMood,
-      painLevel: formPain,
+      painLevel: painVal,
       energyLevel: formEnergy,
       mobilityStatus: formMobility,
       notes: formNotes.trim() || undefined
     });
 
-    setCheckInSuccessMsg('Your daily wellbeing check-in has been recorded successfully.');
+    setSubmittedPainLevel(painVal);
     setShowCheckInForm(false);
     setFormNotes('');
-    setActiveView('wellbeing');
+    setIsSubmitting(false);
 
-    setTimeout(() => {
-      setCheckInSuccessMsg(null);
-    }, 4500);
+    // Default to clinical view & pain metric so graphs update immediately
+    setActiveView('clinical');
+    setSelectedMetric('pain');
+
+    if (painVal === 10) {
+      healthStore.addNotification({
+        recipientRole: 'patient',
+        recipientId: patient.id,
+        title: 'Severe Pain Alert Logged (10/10)',
+        message: 'Severe pain (10/10) reported. Immediate safety guidance and care team emergency contacts displayed.',
+        type: 'emergency_sos'
+      });
+      setShowSeverePainModal(true);
+    } else if (painVal >= 7) {
+      healthStore.addNotification({
+        recipientRole: 'patient',
+        recipientId: patient.id,
+        title: `High Pain Level Reported (${painVal}/10)`,
+        message: `Elevated pain level (${painVal}/10) recorded. Care team contact options presented.`,
+        type: 'care_confirmation_required'
+      });
+      setShowHighPainModal(true);
+    } else {
+      setCheckInSuccessMsg(`Daily progress entry saved successfully (Pain: ${painVal}/10). Your progress section has updated automatically.`);
+      setTimeout(() => setCheckInSuccessMsg(null), 5000);
+    }
   };
 
   return (
@@ -377,12 +433,20 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
               <div className="grid grid-cols-3 gap-2 pt-1 border-t border-teal-100/80 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-500 block">Current Pain</span>
-                  <span className="font-bold text-slate-900 text-sm">2 / 10</span>
-                  <span className="text-[10px] text-emerald-600 block font-medium">Mild soreness</span>
+                  <span className="font-bold text-slate-900 text-sm">{latestVital ? latestVital.painLevel : 2} / 10</span>
+                  <span className="text-[10px] text-emerald-600 block font-medium">
+                    {latestVital && latestVital.painLevel <= 3
+                      ? 'Mild soreness'
+                      : latestVital && latestVital.painLevel <= 6
+                      ? 'Moderate pain'
+                      : 'Elevated pain'}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block">Mobility</span>
-                  <span className="font-bold text-slate-900 text-sm">Independent</span>
+                  <span className="font-bold text-slate-900 text-sm capitalize">
+                    {latestVital ? latestVital.mobilityStatus.replace('_', ' ') : 'Independent'}
+                  </span>
                   <span className="text-[10px] text-emerald-600 block font-medium">Steady gait</span>
                 </div>
                 <div>
@@ -1085,6 +1149,221 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* SEVERE PAIN ALERT MODAL (10/10) */}
+      {showSeverePainModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full border-2 border-rose-500 shadow-2xl overflow-hidden space-y-0">
+            {/* Header */}
+            <div className="p-6 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 text-white space-y-2">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-rose-950/40 px-2 py-0.5 rounded-md text-rose-100">
+                    URGENT MEDICAL ASSESSMENT ADVISED
+                  </span>
+                  <h3 className="text-xl font-bold">Severe pain reported</h3>
+                </div>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-5">
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-xs sm:text-sm leading-relaxed space-y-2">
+                <p className="font-semibold text-rose-900">
+                  You have reported severe pain (10/10).
+                </p>
+                <p>
+                  "You have reported severe pain. Please seek urgent medical assessment now. If you are in the hospital, alert your nurse or doctor immediately. If you are at home and the pain is severe, sudden, worsening, or accompanied by other concerning symptoms, contact local emergency services or seek emergency care."
+                </p>
+              </div>
+
+              {/* Patient Assigned Clinician Info */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
+                <div>
+                  <div className="text-slate-500 text-[11px]">Primary Attending Surgeon</div>
+                  <div className="font-bold text-slate-900 text-sm">{patient.primaryDoctorName}</div>
+                  <div className="text-slate-600 text-[11px]">St. Jude Outpatient Surgical Care</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-slate-500 text-[11px]">Direct Hospital Helpline</div>
+                  <div className="font-mono font-bold text-slate-900">+1 (555) 234-5678</div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2.5 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    onClick={() => {
+                      setShowSeverePainModal(false);
+                      if (onOpenDoctorContact) {
+                        onOpenDoctorContact();
+                      } else if (onNavigateToTab) {
+                        onNavigateToTab('doctor_contact');
+                      }
+                    }}
+                    className="w-full py-3 px-4 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-2xl shadow-xs transition-colors flex items-center justify-center gap-2"
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    <span>Contact Care Team</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowSeverePainModal(false);
+                      if (onNavigateToTab) {
+                        onNavigateToTab('appointments');
+                      }
+                    }}
+                    className="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-2xl border border-slate-200 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Calendar className="w-4 h-4 text-teal-700" />
+                    <span>View Appointments</span>
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => setShowEmergencyHelpDrawer(true)}
+                  className="w-full py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-2xl shadow-xs transition-colors flex items-center justify-center gap-2"
+                >
+                  <PhoneCall className="w-4 h-4" />
+                  <span>Emergency Help Contacts</span>
+                </button>
+              </div>
+
+              <div className="text-center pt-1">
+                <button
+                  onClick={() => setShowSeverePainModal(false)}
+                  className="text-slate-400 hover:text-slate-600 text-xs underline font-medium"
+                >
+                  Dismiss warning and return to tracker
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* HIGH PAIN WARNING MODAL (7-9/10) */}
+      {showHighPainModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full border border-amber-300 shadow-2xl overflow-hidden space-y-0">
+            <div className="p-5 bg-amber-500 text-white space-y-1">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-white shrink-0" />
+                <h3 className="text-lg font-bold">Elevated Pain Reported ({submittedPainLevel}/10)</h3>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80">
+                You reported significant pain ({submittedPainLevel}/10). Severe or persistent pain requires close clinical monitoring. If your pain is not well managed with your current prescribed medication schedule, or if you notice new or worsening symptoms, please contact your care team for guidance.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                <button
+                  onClick={() => {
+                    setShowHighPainModal(false);
+                    if (onOpenDoctorContact) {
+                      onOpenDoctorContact();
+                    } else if (onNavigateToTab) {
+                      onNavigateToTab('doctor_contact');
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Contact Care Team</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowHighPainModal(false);
+                    if (onNavigateToTab) {
+                      onNavigateToTab('appointments');
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Calendar className="w-4 h-4 text-teal-700" />
+                  <span>View Appointments</span>
+                </button>
+              </div>
+
+              <div className="text-center pt-2">
+                <button
+                  onClick={() => setShowHighPainModal(false)}
+                  className="text-slate-500 hover:text-slate-800 text-xs font-medium"
+                >
+                  Continue to Health Tracker
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EMERGENCY HELP MODAL */}
+      {showEmergencyHelpDrawer && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <PhoneCall className="w-5 h-5 text-rose-600" />
+                <h3 className="font-bold text-slate-900 text-base">Emergency & Urgent Care Help</h3>
+              </div>
+              <button
+                onClick={() => setShowEmergencyHelpDrawer(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 space-y-1">
+                <div className="font-bold text-rose-900 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-rose-600" />
+                  <span>Immediate Life-Threatening Emergency</span>
+                </div>
+                <p className="leading-relaxed">
+                  Call local emergency services (e.g. 911 or 999) or proceed to the nearest Emergency Department immediately if you experience severe shortness of breath, sudden chest pain, loss of consciousness, or massive bleeding.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="font-bold text-slate-900">Hospital On-Call Surgical Team</div>
+                <div className="flex justify-between items-center text-slate-700">
+                  <span>St. Jude Urgent Triage:</span>
+                  <a href="tel:+15559110000" className="font-mono font-bold text-teal-800 underline">
+                    +1 (555) 911-0000
+                  </a>
+                </div>
+                <div className="flex justify-between items-center text-slate-700">
+                  <span>Attending Doctor ({patient.primaryDoctorName}):</span>
+                  <a href="tel:+15552345678" className="font-mono font-bold text-teal-800 underline">
+                    +1 (555) 234-5678
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setShowEmergencyHelpDrawer(false);
+                setShowSeverePainModal(false);
+                if (onNavigateToTab) onNavigateToTab('profile');
+              }}
+              className="w-full py-2.5 bg-slate-900 hover:bg-black text-white font-bold text-xs rounded-xl transition-colors"
+            >
+              View Full Emergency Profile Contacts
+            </button>
           </div>
         </div>
       )}

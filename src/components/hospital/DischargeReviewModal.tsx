@@ -29,13 +29,13 @@ export const DischargeReviewModal: React.FC<DischargeReviewModalProps> = ({
   invoice,
   onConfirmDischarge
 }) => {
-  if (!isOpen) return null;
-
   const [dischargeNotes, setDischargeNotes] = useState(
     'Clinical discharge criteria satisfied. Stable vital signs, wound healing uneventful. Prescribed home care regimen and remote monitoring.'
   );
   const [acknowledgeFinancialBalance, setAcknowledgeFinancialBalance] = useState(true);
   const [confirmAccessRevocation, setConfirmAccessRevocation] = useState(true);
+
+  if (!isOpen || !patient) return null;
 
   const admDate = new Date(patient.admissionDate);
   const now = new Date('2026-10-19T10:15:00Z');

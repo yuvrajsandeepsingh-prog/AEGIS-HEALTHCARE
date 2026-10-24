@@ -25,12 +25,20 @@ export const StockUpdateModal: React.FC<StockUpdateModalProps> = ({
   isOpen,
   onClose
 }) => {
+  const currentStock = medication ? calculateMedicationStock(medication).currentStock : 0;
+  const [countedStock, setCountedStock] = useState<number>(currentStock);
+  const [updateReason, setUpdateReason] = useState<string>('Physical count verified at home');
+  const [isSuccess, setIsSuccess] = useState(false);
+
+  React.useEffect(() => {
+    if (medication) {
+      setCountedStock(calculateMedicationStock(medication).currentStock);
+    }
+  }, [medication]);
+
   if (!isOpen || !medication) return null;
 
   const currentCalc = calculateMedicationStock(medication);
-  const [countedStock, setCountedStock] = useState<number>(currentCalc.currentStock);
-  const [updateReason, setUpdateReason] = useState<string>('Physical count verified at home');
-  const [isSuccess, setIsSuccess] = useState(false);
 
   // Live preview calculation based on input
   const previewDaily = Math.max(1, medication.timesPerDay * medication.doseQuantity);

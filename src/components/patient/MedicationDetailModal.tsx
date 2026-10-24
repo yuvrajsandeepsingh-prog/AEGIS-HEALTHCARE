@@ -33,15 +33,15 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
   onOpenStockModal,
   onOpenPrescriptionModal
 }) => {
-  if (!isOpen || !medication) return null;
-
-  const stockCalc = calculateMedicationStock(medication);
-  const marItems = healthStore.getMARItems().filter((m) => m.medicationId === medication.id);
-
   const [showAiBriefing, setShowAiBriefing] = useState(false);
   const [aiBriefingText, setAiBriefingText] = useState<string | null>(null);
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  if (!isOpen || !medication) return null;
+
+  const stockCalc = calculateMedicationStock(medication);
+  const marItems = healthStore.getMARItems().filter((m) => m.medicationId === medication.id);
 
   const handleFetchAiBriefing = async () => {
     if (isLoadingAi) return;

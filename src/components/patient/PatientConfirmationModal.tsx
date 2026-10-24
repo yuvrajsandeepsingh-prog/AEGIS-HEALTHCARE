@@ -26,12 +26,12 @@ export const PatientConfirmationModal: React.FC<PatientConfirmationModalProps> =
   isOpen,
   onClose
 }) => {
-  if (!isOpen || !task) return null;
-
   const [mode, setMode] = useState<'decision' | 'dispute_reason' | 'help'>('decision');
   const [disputeReason, setDisputeReason] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [outcomeMessage, setOutcomeMessage] = useState('');
+
+  if (!isOpen || !task) return null;
 
   const eventLabel = getCareEventLabel(task);
   const shortLabel = getShortEventLabel(task);
