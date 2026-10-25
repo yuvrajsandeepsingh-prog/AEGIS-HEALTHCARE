@@ -27,6 +27,7 @@ import { healthStore } from '../../services/healthStore';
 import { Patient, CareTask, PrescriptionMedication } from '../../types';
 import { MedicationThumbnail } from '../common/MedicationThumbnail';
 import { getCareEventLabel, getShortEventLabel, getCareSettingDescriptor } from '../../utils/careFormatters';
+import { SmartCareTimeline } from '../patient/SmartCareTimeline';
 
 export const DoctorDashboard: React.FC = () => {
   const doctor = healthStore.getCurrentUser();
@@ -587,34 +588,38 @@ export const DoctorDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 5: Record Change Audit */}
+      {/* Tab 5: Smart Care Timeline & Record Change Audit */}
       {activeTab === 'history' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-xs text-slate-800">
-            Medical Record Change History (Clinical Audit Trail)
-          </div>
-          <div className="divide-y divide-slate-100">
-            {recordChanges.map((chg) => (
-              <div key={chg.id} className="p-4 sm:p-5 text-xs space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">{chg.fieldName}</span>
-                  <span className="font-mono text-slate-400 text-[11px]">{new Date(chg.timestamp).toLocaleDateString()}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 p-2 bg-slate-50 rounded-lg border border-slate-200 text-[11px]">
-                  <div>
-                    <span className="text-slate-400 block">Previous Value:</span>
-                    <span className="font-mono text-rose-700">{chg.previousValue}</span>
+        <div className="space-y-6">
+          <SmartCareTimeline patientId={selectedPatient.id} userRole="doctor" />
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-xs text-slate-800">
+              Medical Record Change History (Clinical Audit Trail)
+            </div>
+            <div className="divide-y divide-slate-100">
+              {recordChanges.map((chg) => (
+                <div key={chg.id} className="p-4 sm:p-5 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900">{chg.fieldName}</span>
+                    <span className="font-mono text-slate-400 text-[11px]">{new Date(chg.timestamp).toLocaleDateString()}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block">New Value:</span>
-                    <span className="font-mono text-emerald-700 font-bold">{chg.newValue}</span>
+                  <div className="grid grid-cols-2 gap-2 p-2 bg-slate-50 rounded-lg border border-slate-200 text-[11px]">
+                    <div>
+                      <span className="text-slate-400 block">Previous Value:</span>
+                      <span className="font-mono text-rose-700">{chg.previousValue}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">New Value:</span>
+                      <span className="font-mono text-emerald-700 font-bold">{chg.newValue}</span>
+                    </div>
                   </div>
+                  <p className="text-slate-600 text-[11px]">
+                    <strong>Clinical Justification: </strong> {chg.clinicalReason} (Changed by {chg.changedByName})
+                  </p>
                 </div>
-                <p className="text-slate-600 text-[11px]">
-                  <strong>Clinical Justification: </strong> {chg.clinicalReason} (Changed by {chg.changedByName})
-                </p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}

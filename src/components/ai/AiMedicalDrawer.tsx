@@ -17,6 +17,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface AiMedicalDrawerProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ interface ChatMessage {
 }
 
 export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClose }) => {
+  const { t, language } = useLanguage();
   const currentUser = healthStore.getCurrentUser();
   const patient = healthStore.getSelectedPatient();
   const reports = healthStore.getReports(patient.id);
@@ -270,7 +272,7 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
                 activeTab === 'ask_ai' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600'
               }`}
             >
-              Interactive Chat
+              {t('ai.tab_ask', 'Interactive Chat')}
             </button>
             <button
               onClick={() => setActiveTab('clinical_summary')}
@@ -278,7 +280,7 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
                 activeTab === 'clinical_summary' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600'
               }`}
             >
-              Clinical Trajectory
+              {t('ai.tab_summary', 'Clinical Trajectory')}
             </button>
             <button
               onClick={() => setActiveTab('verified_sources')}
@@ -286,7 +288,7 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
                 activeTab === 'verified_sources' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600'
               }`}
             >
-              Verified Citations
+              {t('ai.tab_sources', 'Verified Citations')}
             </button>
           </div>
 
@@ -373,7 +375,7 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
                 {/* Sample Prompt Shortcuts */}
                 <div className="pt-2 border-t border-slate-100">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1.5">
-                    Suggested Questions
+                    {t('ai.suggested', 'Suggested Questions')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {sampleQuestions.map((q, idx) => (
@@ -393,7 +395,7 @@ export const AiMedicalDrawer: React.FC<AiMedicalDrawerProps> = ({ isOpen, onClos
                 <form onSubmit={handleSendQuery} className="pt-2 flex items-center gap-2">
                   <input
                     type="text"
-                    placeholder="Ask about your medicine timing, stock, lab reports, or recovery..."
+                    placeholder={t('ai.input_placeholder', 'Ask about your medicine timing, stock, lab reports, or recovery...')}
                     value={queryInput}
                     onChange={(e) => setQueryInput(e.target.value)}
                     disabled={isLoading}

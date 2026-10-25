@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import { UserRole } from '../../types';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface HeaderProps {
   onToggleAi: () => void;
@@ -177,6 +178,9 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               )}
             </button>
+
+            {/* Language Switcher */}
+            <LanguageSwitcher variant="header" />
 
             {/* Authenticated User Profile & Sign Out Menu */}
             <div className="relative">

@@ -1,8 +1,3 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/common/Header';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
@@ -19,7 +14,7 @@ import { PatientJourney } from './components/patient/PatientJourney';
 import { PatientConsent } from './components/patient/PatientConsent';
 import { PatientAppointments } from './components/patient/PatientAppointments';
 import { PatientDoctorContact } from './components/patient/PatientDoctorContact';
-import { PatientEmergency } from './components/patient/PatientEmergency';
+import { PatientAccessibilitySettings } from './components/patient/PatientAccessibilitySettings';
 import { PatientAuditHistory } from './components/patient/PatientAuditHistory';
 import { DoctorDashboard } from './components/doctor/DoctorDashboard';
 import { NurseDashboard } from './components/nurse/NurseDashboard';
@@ -28,6 +23,87 @@ import { LoginPage } from './components/auth/LoginPage';
 import { PendingVerificationScreen } from './components/auth/PendingVerificationScreen';
 import { healthStore } from './services/healthStore';
 import { AppNotification, UserRole } from './types';
+import { AccessibilityProvider, useAccessibility } from './context/AccessibilityContext';
+import { LanguageProvider } from './context/LanguageContext';
+
+const PatientWorkspace: React.FC<{
+  patientTab: PatientTab;
+  setPatientTab: (tab: PatientTab) => void;
+  pendingConfirmations: number;
+  setShowNotificationDrawer: (show: boolean) => void;
+  setShowAiDrawer: (show: boolean) => void;
+  isCareTab: boolean;
+}> = ({
+  patientTab,
+  setPatientTab,
+  pendingConfirmations,
+  setShowNotificationDrawer,
+  setShowAiDrawer,
+  isCareTab
+}) => {
+  const { textSize, highContrast, reducedMotion } = useAccessibility();
+
+  const containerClasses = [
+    'flex flex-col lg:flex-row min-h-[calc(100vh-4rem)]',
+    textSize === 'small' ? 'text-xs' : textSize === 'large' ? 'text-base' : textSize === 'extra_large' ? 'text-lg font-medium' : '',
+    highContrast ? 'bg-white text-stone-950 contrast-125 border-stone-900' : '',
+    reducedMotion ? 'transition-none animate-none' : ''
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div className={containerClasses}>
+      {/* Patient Left Sidebar */}
+      <PatientSidebar
+        activeTab={patientTab}
+        onTabChange={(tab) => {
+          if (tab === 'notifications') {
+            setShowNotificationDrawer(true);
+          } else {
+            setPatientTab(tab);
+          }
+        }}
+        pendingConfirmationsCount={pendingConfirmations}
+      />
+
+      {/* Patient Main Content Area */}
+      <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        {/* Care sub-navigation bar when navigating within Care hub */}
+        {isCareTab && (
+          <PatientCareNav
+            activeTab={patientTab === 'care' ? 'medications' : patientTab}
+            onTabChange={(tab) => setPatientTab(tab)}
+          />
+        )}
+
+        {patientTab === 'home' && (
+          <PatientHome
+            onNavigateToTab={(tab) => setPatientTab(tab)}
+            onOpenAiAssistant={() => setShowAiDrawer(true)}
+          />
+        )}
+        {patientTab === 'body_map' && (
+          <PatientBodyMap
+            onNavigateToTab={(tab) => setPatientTab(tab)}
+          />
+        )}
+        {patientTab === 'health_progress' && (
+          <HealthProgressSection
+            onNavigateToTab={(tab) => setPatientTab(tab)}
+            onOpenDoctorContact={() => setPatientTab('doctor_contact')}
+          />
+        )}
+        {(patientTab === 'medications' || patientTab === 'care') && <PatientMedicationsTab />}
+        {(patientTab === 'records' || patientTab === 'reports') && <PatientRecords />}
+        {patientTab === 'journey' && <PatientJourney />}
+        {patientTab === 'appointments' && <PatientAppointments />}
+        {patientTab === 'doctor_contact' && <PatientDoctorContact />}
+        {patientTab === 'consent' && <PatientConsent />}
+        {patientTab === 'access_history' && <PatientAuditHistory />}
+        {patientTab === 'profile' && <PatientAccessibilitySettings />}
+      </div>
+    </div>
+  );
+};
 
 export default function App() {
   // Subscribe to healthStore changes
@@ -90,107 +166,68 @@ export default function App() {
   const isCareTab = ['care', 'medications', 'appointments', 'health_progress', 'journey', 'consent'].includes(patientTab);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
-      {/* 1. Global Navigation Bar with Authenticated User Profile & Sign Out */}
-      <Header
-        onToggleAi={() => setShowAiDrawer(true)}
-        onToggleNotifications={() => setShowNotificationDrawer(true)}
-        onToggleQaPanel={() => setShowQaPanel(true)}
-        onLogout={() => setTick((t) => t + 1)}
-        unreadCount={unreadCount}
-      />
+    <LanguageProvider>
+      <AccessibilityProvider>
+        <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
+          {/* 1. Global Navigation Bar with Authenticated User Profile & Sign Out */}
+          <Header
+            onToggleAi={() => setShowAiDrawer(true)}
+            onToggleNotifications={() => setShowNotificationDrawer(true)}
+            onToggleQaPanel={() => setShowQaPanel(true)}
+            onLogout={() => setTick((t) => t + 1)}
+            unreadCount={unreadCount}
+          />
 
-      {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
-      <main className="flex-1">
-        {currentUser.role === 'patient' && (
-          <div className="flex flex-col lg:flex-row min-h-[calc(100vh-4rem)]">
-            {/* Patient Left Sidebar */}
-            <PatientSidebar
-              activeTab={patientTab}
-              onTabChange={(tab) => {
-                if (tab === 'notifications') {
-                  setShowNotificationDrawer(true);
-                } else {
-                  setPatientTab(tab);
-                }
-              }}
-              pendingConfirmationsCount={pendingConfirmations}
-            />
+          {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
+          <main className="flex-1">
+            {currentUser.role === 'patient' && (
+              <PatientWorkspace
+                patientTab={patientTab}
+                setPatientTab={setPatientTab}
+                pendingConfirmations={pendingConfirmations}
+                setShowNotificationDrawer={setShowNotificationDrawer}
+                setShowAiDrawer={setShowAiDrawer}
+                isCareTab={isCareTab}
+              />
+            )}
 
-            {/* Patient Main Content Area */}
-            <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-              {/* Care sub-navigation bar when navigating within Care hub */}
-              {isCareTab && (
-                <PatientCareNav
-                  activeTab={patientTab === 'care' ? 'medications' : patientTab}
-                  onTabChange={(tab) => setPatientTab(tab)}
-                />
-              )}
+            {currentUser.role === 'doctor' && (
+              <div className="p-4 sm:p-6 lg:p-8">
+                <DoctorDashboard />
+              </div>
+            )}
 
-              {patientTab === 'home' && (
-                <PatientHome
-                  onNavigateToTab={(tab) => setPatientTab(tab)}
-                  onOpenAiAssistant={() => setShowAiDrawer(true)}
-                />
-              )}
-              {patientTab === 'body_map' && (
-                <PatientBodyMap
-                  onNavigateToTab={(tab) => setPatientTab(tab)}
-                />
-              )}
-              {patientTab === 'health_progress' && (
-                <HealthProgressSection
-                  onNavigateToTab={(tab) => setPatientTab(tab)}
-                  onOpenDoctorContact={() => setPatientTab('doctor_contact')}
-                />
-              )}
-              {(patientTab === 'medications' || patientTab === 'care') && <PatientMedicationsTab />}
-              {(patientTab === 'records' || patientTab === 'reports') && <PatientRecords />}
-              {patientTab === 'journey' && <PatientJourney />}
-              {patientTab === 'appointments' && <PatientAppointments />}
-              {patientTab === 'doctor_contact' && <PatientDoctorContact />}
-              {patientTab === 'consent' && <PatientConsent />}
-              {patientTab === 'access_history' && <PatientAuditHistory />}
-              {patientTab === 'profile' && <PatientEmergency />}
-            </div>
-          </div>
-        )}
+            {currentUser.role === 'nurse' && (
+              <div className="p-4 sm:p-6 lg:p-8">
+                <NurseDashboard />
+              </div>
+            )}
 
-        {currentUser.role === 'doctor' && (
-          <div className="p-4 sm:p-6 lg:p-8">
-            <DoctorDashboard />
-          </div>
-        )}
+            {currentUser.role === 'management' && (
+              <div className="p-4 sm:p-6 lg:p-8">
+                <HospitalManagementDashboard />
+              </div>
+            )}
+          </main>
 
-        {currentUser.role === 'nurse' && (
-          <div className="p-4 sm:p-6 lg:p-8">
-            <NurseDashboard />
-          </div>
-        )}
+          {/* 3. Drawers & Overlays */}
+          <NotificationDrawer
+            isOpen={showNotificationDrawer}
+            onClose={() => setShowNotificationDrawer(false)}
+            onSelectAction={handleNotificationAction}
+          />
 
-        {currentUser.role === 'management' && (
-          <div className="p-4 sm:p-6 lg:p-8">
-            <HospitalManagementDashboard />
-          </div>
-        )}
-      </main>
+          <AiMedicalDrawer
+            isOpen={showAiDrawer}
+            onClose={() => setShowAiDrawer(false)}
+          />
 
-      {/* 3. Drawers & Overlays */}
-      <NotificationDrawer
-        isOpen={showNotificationDrawer}
-        onClose={() => setShowNotificationDrawer(false)}
-        onSelectAction={handleNotificationAction}
-      />
-
-      <AiMedicalDrawer
-        isOpen={showAiDrawer}
-        onClose={() => setShowAiDrawer(false)}
-      />
-
-      <DemoQaPanel
-        isOpen={showQaPanel}
-        onClose={() => setShowQaPanel(false)}
-      />
-    </div>
+          <DemoQaPanel
+            isOpen={showQaPanel}
+            onClose={() => setShowQaPanel(false)}
+          />
+        </div>
+      </AccessibilityProvider>
+    </LanguageProvider>
   );
 }

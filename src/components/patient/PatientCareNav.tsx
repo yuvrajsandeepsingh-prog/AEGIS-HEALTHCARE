@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pill, Calendar, Activity, Compass, ShieldCheck, Stethoscope } from 'lucide-react';
 import { PatientTab } from '../layout/PatientSidebar';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface PatientCareNavProps {
   activeTab: PatientTab;
@@ -8,13 +9,15 @@ interface PatientCareNavProps {
 }
 
 export const PatientCareNav: React.FC<PatientCareNavProps> = ({ activeTab, onTabChange }) => {
+  const { t } = useLanguage();
+
   const tabs: Array<{ id: PatientTab; label: string; icon: React.ElementType }> = [
-    { id: 'medications', label: 'Medications', icon: Pill },
-    { id: 'appointments', label: 'Appointments', icon: Calendar },
-    { id: 'health_progress', label: 'Recovery Progress', icon: Activity },
-    { id: 'doctor_contact', label: 'Contact Care Team', icon: Stethoscope },
-    { id: 'journey', label: 'Hospital Journey', icon: Compass },
-    { id: 'consent', label: 'Consent & Procedures', icon: ShieldCheck }
+    { id: 'medications', label: t('nav.medications', 'Medications'), icon: Pill },
+    { id: 'appointments', label: t('nav.appointments', 'Appointments'), icon: Calendar },
+    { id: 'health_progress', label: t('nav.recovery', 'Recovery Progress'), icon: Activity },
+    { id: 'doctor_contact', label: t('nav.doctor_contact', 'Contact Care Team'), icon: Stethoscope },
+    { id: 'journey', label: t('nav.journey', 'Hospital Journey'), icon: Compass },
+    { id: 'consent', label: t('nav.consent', 'Consent & Procedures'), icon: ShieldCheck }
   ];
 
   return (

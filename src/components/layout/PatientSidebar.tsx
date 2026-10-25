@@ -15,6 +15,7 @@ import {
   Eye,
   AlertCircle
 } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 export type PatientTab =
   | 'home'
@@ -43,6 +44,8 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
   onTabChange,
   pendingConfirmationsCount
 }) => {
+  const { t } = useLanguage();
+
   // Determine if Care group or Records group is active
   const isCareGroupActive = [
     'care',
@@ -60,16 +63,16 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
   const [recordsExpanded, setRecordsExpanded] = useState(true);
 
   const careSubItems: Array<{ id: PatientTab; label: string; icon: React.ElementType }> = [
-    { id: 'medications', label: 'Medications & Stock', icon: Pill },
-    { id: 'appointments', label: 'Appointments & Follow-ups', icon: Calendar },
-    { id: 'health_progress', label: 'Recovery Progress', icon: Activity },
-    { id: 'journey', label: 'Hospital Journey', icon: Compass },
-    { id: 'consent', label: 'Consent & Procedures', icon: ShieldCheck }
+    { id: 'medications', label: t('nav.medications', 'Medications & Stock'), icon: Pill },
+    { id: 'appointments', label: t('nav.appointments', 'Appointments & Follow-ups'), icon: Calendar },
+    { id: 'health_progress', label: t('nav.recovery', 'Recovery Progress'), icon: Activity },
+    { id: 'journey', label: t('nav.journey', 'Hospital Journey'), icon: Compass },
+    { id: 'consent', label: t('nav.consent', 'Consent & Procedures'), icon: ShieldCheck }
   ];
 
   const recordsSubItems: Array<{ id: PatientTab; label: string; icon: React.ElementType }> = [
-    { id: 'records', label: 'Medical Records & Reports', icon: FileText },
-    { id: 'access_history', label: 'Data Access History', icon: Eye }
+    { id: 'records', label: t('nav.records', 'Medical Records & Reports'), icon: FileText },
+    { id: 'access_history', label: t('nav.access_history', 'Data Access History'), icon: Eye }
   ];
 
   return (
@@ -124,7 +127,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <Home className={`w-4 h-4 ${activeTab === 'home' ? 'text-white' : 'text-stone-400'}`} />
-              <span>Home</span>
+              <span>{t('nav.home', 'Home')}</span>
             </div>
           </button>
 
@@ -145,7 +148,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
             >
               <div className="flex items-center gap-2.5">
                 <Activity className={`w-4 h-4 ${isCareGroupActive ? 'text-teal-700' : 'text-stone-400'}`} />
-                <span>Care</span>
+                <span>{t('nav.care', 'Care')}</span>
               </div>
               <div className="flex items-center gap-1">
                 {pendingConfirmationsCount > 0 && (
@@ -201,7 +204,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
             >
               <div className="flex items-center gap-2.5">
                 <FileText className={`w-4 h-4 ${isRecordsGroupActive ? 'text-teal-700' : 'text-stone-400'}`} />
-                <span>Records</span>
+                <span>{t('nav.records', 'Records')}</span>
               </div>
               {recordsExpanded ? (
                 <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
@@ -246,7 +249,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <MessageSquare className={`w-4 h-4 ${activeTab === 'doctor_contact' ? 'text-white' : 'text-stone-400'}`} />
-              <span>Care Team</span>
+              <span>{t('nav.doctor_contact', 'Care Team')}</span>
             </div>
           </button>
         </nav>
@@ -267,7 +270,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <Dna className={`w-4 h-4 ${activeTab === 'body_map' ? 'text-white' : 'text-teal-600'}`} />
-              <span>My Body Map</span>
+              <span>{t('nav.body_map', 'My Body Map')}</span>
             </div>
             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
               activeTab === 'body_map' ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-800'
@@ -286,7 +289,7 @@ export const PatientSidebar: React.FC<PatientSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <ShieldAlert className={`w-4 h-4 ${activeTab === 'profile' ? 'text-white' : 'text-stone-400'}`} />
-              <span>Profile & Emergency SOS</span>
+              <span>{t('nav.profile', 'Profile & Emergency SOS')}</span>
             </div>
           </button>
         </div>

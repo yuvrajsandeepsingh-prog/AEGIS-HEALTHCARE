@@ -31,6 +31,8 @@ import { PrescriptionModal } from './PrescriptionModal';
 import { MedicationDetailModal } from './MedicationDetailModal';
 import { PatientConfirmationModal } from './PatientConfirmationModal';
 import { ThoughtOfTheDay } from './ThoughtOfTheDay';
+import { useLanguage } from '../../context/LanguageContext';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 
 interface PatientHomeProps {
   onNavigateToTab: (tab: any) => void;
@@ -41,6 +43,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
   onNavigateToTab,
   onOpenAiAssistant
 }) => {
+  const { t, language } = useLanguage();
   const patient = healthStore.getSelectedPatient();
   const medications = healthStore.getMedications();
   const activeMeds = medications.filter((m) => m.status === 'active');
@@ -196,39 +199,42 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs text-stone-500">
-              <span className="font-medium text-teal-800">St. Jude Medical Center</span>
-              <span>·</span>
-              <span>Post-Discharge Care</span>
+              <span className="font-medium text-teal-800">
+                {t('welcome.hospital_tag', 'St. Jude Medical Center · Post-Discharge Care')}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-              Good morning, {patient.name}
+              {t('welcome.good_morning', 'Good morning')}, {patient.name}
             </h1>
             <p className="text-stone-600 text-sm font-medium">
-              Your health, one step at a time.
+              {t('welcome.subtitle', 'Your health, one step at a time.')}
             </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Direct visible language switcher on Patient Dashboard Header */}
+            <LanguageSwitcher variant="dashboard" />
+
             <button
               onClick={() => onNavigateToTab('health_progress')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shadow-2xs transition-colors"
             >
               <Activity className="w-4 h-4" />
-              <span>Log Daily Progress</span>
+              <span>{t('welcome.btn_progress', 'Log Daily Progress')}</span>
             </button>
             <button
               onClick={() => setShowFullPrescription(true)}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200/80 hover:bg-stone-50 text-stone-700 text-xs font-semibold shadow-2xs transition-colors"
             >
               <FileCheck2 className="w-4 h-4 text-teal-700" />
-              <span>Digital Prescription</span>
+              <span>{t('welcome.btn_prescription', 'Digital Prescription')}</span>
             </button>
             <button
               onClick={() => onNavigateToTab('doctor_contact')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 border border-teal-200/70 hover:bg-teal-100/70 text-teal-800 text-xs font-semibold shadow-2xs transition-colors"
             >
               <Stethoscope className="w-4 h-4 text-teal-700" />
-              <span>Contact Care Team</span>
+              <span>{t('welcome.btn_care_team', 'Contact Care Team')}</span>
             </button>
           </div>
         </div>
@@ -258,7 +264,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
       {/* 3. Your Care Today — Two Easily Accessible Cards */}
       <section className="space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">
-          Your care today
+          {t('welcome.care_today', 'Your care today')}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -271,20 +277,20 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                     <Pill className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-stone-900">Medications</h3>
-                    <p className="text-[11px] text-stone-500">Next prescribed dose and daily schedule</p>
+                    <h3 className="font-bold text-sm text-stone-900">{t('meds.title', 'Medications')}</h3>
+                    <p className="text-[11px] text-stone-500">{t('meds.subtitle', 'Next prescribed dose and daily schedule')}</p>
                   </div>
                 </div>
 
                 <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/70">
-                  {completedTodayCount} of {totalScheduledToday} Doses Taken
+                  {completedTodayCount} of {totalScheduledToday} {t('meds.doses_taken', 'Doses Taken')}
                 </span>
               </div>
 
               {/* Next prescribed dose highlight */}
               <div className="p-3.5 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-stone-500">Next Scheduled Dose</span>
+                  <span className="text-xs font-medium text-stone-500">{t('meds.next_dose', 'Next Scheduled Dose')}</span>
                   <span className="text-xs font-bold text-teal-800 bg-white px-2 py-0.5 rounded-md border border-stone-200/60 shadow-2xs">
                     {nextDoseItem.time} · {nextDoseItem.timingCategory}
                   </span>
@@ -317,7 +323,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                   className="px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Log Dose Taken</span>
+                  <span>{t('meds.log_dose', 'Log Dose Taken')}</span>
                 </button>
               )}
 
@@ -325,7 +331,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 onClick={() => onNavigateToTab('medications')}
                 className="text-xs font-semibold text-teal-800 hover:text-teal-900 flex items-center gap-1 hover:underline transition-all ml-auto"
               >
-                <span>Complete medication schedule</span>
+                <span>{t('meds.view_schedule', 'Complete medication schedule')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -340,20 +346,20 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                     <Calendar className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-stone-900">Appointments</h3>
-                    <p className="text-[11px] text-stone-500">Next clinical visit and reminders</p>
+                    <h3 className="font-bold text-sm text-stone-900">{t('appt.title', 'Appointments')}</h3>
+                    <p className="text-[11px] text-stone-500">{t('appt.subtitle', 'Next clinical visit and reminders')}</p>
                   </div>
                 </div>
 
                 <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/70">
-                  Confirmed
+                  {t('appt.confirmed', 'Confirmed')}
                 </span>
               </div>
 
               {/* Next appointment highlight */}
               <div className="p-3.5 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-stone-500">Next Appointment</span>
+                  <span className="text-xs font-medium text-stone-500">{t('appt.next', 'Next Appointment')}</span>
                   <span className="text-xs font-bold text-stone-800 bg-white px-2 py-0.5 rounded-md border border-stone-200/60 shadow-2xs">
                     {nextAppointment.date} · {nextAppointment.time}
                   </span>
@@ -382,7 +388,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 onClick={() => onNavigateToTab('appointments')}
                 className="text-xs font-semibold text-teal-800 hover:text-teal-900 flex items-center gap-1 hover:underline transition-all"
               >
-                <span>View appointment details</span>
+                <span>{t('appt.view_details', 'View appointment details')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -393,7 +399,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
       {/* 4. Explore Your Health — Three Clear, Compact Cards */}
       <section className="space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">
-          Explore your health
+          {t('welcome.explore_health', 'Explore your health')}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -404,11 +410,11 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center font-bold shrink-0">
                   <Activity className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-sm text-stone-900">Progress & Reports</h3>
+                <h3 className="font-bold text-sm text-stone-900">{t('progress.title', 'Progress & Reports')}</h3>
               </div>
 
               <p className="text-xs text-stone-600 leading-relaxed font-medium">
-                Recovery trends, medical records and report comparisons.
+                {t('progress.desc', 'Recovery trends, medical records and report comparisons.')}
               </p>
 
               <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200/60 text-[11px] space-y-1 text-stone-600">
@@ -434,13 +440,13 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 onClick={() => onNavigateToTab('health_progress')}
                 className="flex-1 py-2 px-3 rounded-xl bg-stone-100 hover:bg-stone-200/70 text-stone-800 text-xs font-semibold text-center transition-colors"
               >
-                Progress
+                {t('progress.btn_progress', 'Progress Tracker')}
               </button>
               <button
                 onClick={() => onNavigateToTab('records')}
                 className="flex-1 py-2 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold text-center shadow-2xs transition-colors"
               >
-                Records
+                {t('progress.btn_records', 'Medical Records')}
               </button>
             </div>
           </div>
@@ -453,7 +459,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                   <Dna className="w-4 h-4 text-teal-700" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-sm text-stone-900">My Body Map</h3>
+                  <h3 className="font-bold text-sm text-stone-900">{t('body_map.title', 'My Body Map')}</h3>
                   <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-stone-100 text-stone-700">
                     3D
                   </span>
@@ -461,7 +467,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
               </div>
 
               <p className="text-xs text-stone-600 leading-relaxed font-medium">
-                Explore documented health conditions visually.
+                {t('body_map.desc', 'Interactive 3D anatomical viewer with surgical sites and internal organs.')}
               </p>
 
               <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200/60 text-[11px] space-y-1 text-stone-600">
@@ -485,7 +491,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 onClick={() => onNavigateToTab('body_map')}
                 className="w-full py-2 px-3 rounded-xl bg-stone-100 hover:bg-stone-200/70 text-stone-800 text-xs font-semibold text-center transition-colors flex items-center justify-center gap-1.5"
               >
-                <span>Open 3D Body Map</span>
+                <span>{t('body_map.view_btn', 'View 3D Body Map')}</span>
                 <ChevronRight className="w-3.5 h-3.5 text-stone-500" />
               </button>
             </div>
@@ -498,11 +504,11 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center font-bold shrink-0">
                   <Sparkles className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-sm text-stone-900">AI Health Assistant</h3>
+                <h3 className="font-bold text-sm text-stone-900">{t('ai.title', 'AI Medical Assistant')}</h3>
               </div>
 
               <p className="text-xs text-stone-600 leading-relaxed font-medium">
-                Ask questions about your records and care.
+                {t('ai.subtitle', 'Ask questions about your records and care.')}
               </p>
 
               <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200/60 text-[11px] text-stone-600 space-y-1">
@@ -518,7 +524,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
                 className="w-full py-2 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold text-center shadow-2xs transition-colors flex items-center justify-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Ask Assistant</span>
+                <span>{t('ai.tab_ask', 'Ask Clinical AI')}</span>
               </button>
             </div>
           </div>

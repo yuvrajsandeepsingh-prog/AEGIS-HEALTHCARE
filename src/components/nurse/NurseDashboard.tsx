@@ -17,6 +17,7 @@ import {
 import { healthStore } from '../../services/healthStore';
 import { CareTask, Patient } from '../../types';
 import { getCareEventLabel, getShortEventLabel, getCareSettingDescriptor } from '../../utils/careFormatters';
+import { SmartCareTimeline } from '../patient/SmartCareTimeline';
 
 export const NurseDashboard: React.FC = () => {
   const nurse = healthStore.getCurrentUser();
@@ -28,7 +29,7 @@ export const NurseDashboard: React.FC = () => {
   // Task recording modal state
   const [taskToRecord, setTaskToRecord] = useState<CareTask | null>(null);
   const [outcomeNotes, setOutcomeNotes] = useState('');
-  const [activeTab, setActiveTab] = useState<'tasks' | 'mar' | 'confirmations'>('tasks');
+  const [activeTab, setActiveTab] = useState<'tasks' | 'mar' | 'confirmations' | 'timeline'>('tasks');
 
   // Filter tasks for Nurse Elena
   const pendingTasks = careTasks.filter(
@@ -143,6 +144,14 @@ export const NurseDashboard: React.FC = () => {
           }`}
         >
           MAR Administration History
+        </button>
+        <button
+          onClick={() => setActiveTab('timeline')}
+          className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+            activeTab === 'timeline' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Smart Care Timeline
         </button>
       </div>
 
@@ -332,6 +341,11 @@ export const NurseDashboard: React.FC = () => {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Tab 4: Smart Care Timeline */}
+      {activeTab === 'timeline' && (
+        <SmartCareTimeline patientId={selectedPatient.id} userRole="nurse" />
       )}
 
       {/* Modal: Record Task Completion */}

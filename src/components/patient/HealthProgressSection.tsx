@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import { ClinicalVitalRecord, PatientWellbeingCheckIn, PatientJourneyEvent } from '../../types';
+import { SmartCareTimeline } from './SmartCareTimeline';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface HealthProgressSectionProps {
   onNavigateToTab?: (tab: any) => void;
@@ -36,12 +38,13 @@ interface HealthProgressSectionProps {
 
 type TimeRangeFilter = '7d' | '30d' | 'all';
 type MetricKey = 'pain' | 'spO2' | 'heartRate' | 'temperature' | 'bloodPressure';
-type ViewMode = 'clinical' | 'wellbeing' | 'milestones';
+type ViewMode = 'clinical' | 'wellbeing' | 'timeline' | 'milestones';
 
 export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
   onNavigateToTab,
   onOpenDoctorContact
 }) => {
+  const { t, language } = useLanguage();
   const [, setStoreTick] = React.useState(0);
   React.useEffect(() => {
     const unsubscribe = healthStore.subscribe(() => {
@@ -338,14 +341,14 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
               className="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Log Today's Wellbeing</span>
+              <span>{t('progress.log_today', "Log Today's Wellbeing")}</span>
             </button>
             {onOpenDoctorContact && (
               <button
                 onClick={onOpenDoctorContact}
                 className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5"
               >
-                <span>Message Dr. Chen</span>
+                <span>{t('progress.message_doctor', 'Message Dr. Chen')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -371,7 +374,7 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
-            <span>Clinician-Documented Vitals & Recovery</span>
+            <span>{t('progress.tab_clinical', 'Clinician-Documented Vitals & Recovery')}</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-teal-100/70 text-teal-800 font-bold">
               {filteredVitals.length}
             </span>
@@ -386,9 +389,24 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
             }`}
           >
             <Smile className="w-3.5 h-3.5" />
-            <span>My Wellbeing Check-Ins</span>
+            <span>{t('progress.tab_wellbeing', 'My Wellbeing Check-Ins')}</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100/70 text-indigo-800 font-bold">
               {allCheckIns.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('timeline')}
+            className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+              activeView === 'timeline'
+                ? 'border-teal-700 text-teal-900 border-b-2'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 text-teal-700" />
+            <span>{t('progress.tab_timeline', 'Smart Care Timeline')}</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-teal-100/80 text-teal-900 font-bold">
+              Full Timeline
             </span>
           </button>
 
@@ -401,7 +419,7 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
-            <span>Care Journey Milestones</span>
+            <span>{t('progress.tab_milestones', 'Care Journey Milestones')}</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-bold">
               {journeyEvents.length}
             </span>
@@ -952,7 +970,12 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
         </div>
       )}
 
-      {/* 4. Care Milestones Timeline View */}
+      {/* 4. Smart Care Timeline View */}
+      {activeView === 'timeline' && (
+        <SmartCareTimeline onNavigateToTab={onNavigateToTab} />
+      )}
+
+      {/* 5. Care Milestones Timeline View */}
       {activeView === 'milestones' && (
         <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6">
           <div>
@@ -1025,45 +1048,60 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Log Today's Wellbeing</h3>
+                <h3 className="font-bold text-slate-900 text-base">{t('checkin.modal_title', "Log Today's Wellbeing Check-In")}</h3>
                 <p className="text-xs text-slate-500">
-                  Optional personal check-in for {patient.name}
+                  {t('checkin.modal_desc', `Personal check-in for ${patient.name}`)}
                 </p>
               </div>
               <button
                 onClick={() => setShowCheckInForm(false)}
                 className="text-slate-400 hover:text-slate-600 text-xs px-2 py-1 rounded"
               >
-                Close
+                {t('common.close', 'Close')}
               </button>
             </div>
 
             <form onSubmit={handleSubmitCheckIn} className="p-5 space-y-4 text-xs">
               {/* Mood */}
               <div className="space-y-1.5">
-                <label className="font-semibold text-slate-800 block">How are you feeling overall today?</label>
+                <label className="font-semibold text-slate-800 block">{t('checkin.mood_label', 'How are you feeling overall today?')}</label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['peaceful', 'calm', 'managing', 'fatigued', 'sore', 'anxious'] as const).map((m) => (
-                    <button
-                      type="button"
-                      key={m}
-                      onClick={() => setFormMood(m)}
-                      className={`p-2 rounded-xl text-xs font-semibold capitalize border transition-all ${
-                        formMood === m
-                          ? 'bg-teal-50 border-teal-500 text-teal-900 shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
+                  {(['peaceful', 'calm', 'managing', 'fatigued', 'sore', 'anxious'] as const).map((m) => {
+                    const moodLabel =
+                      m === 'peaceful'
+                        ? t('checkin.mood_peaceful', 'Peaceful')
+                        : m === 'calm'
+                        ? t('checkin.mood_calm', 'Calm')
+                        : m === 'managing'
+                        ? t('checkin.mood_managing', 'Managing')
+                        : m === 'fatigued'
+                        ? t('checkin.mood_fatigued', 'Fatigued')
+                        : m === 'sore'
+                        ? t('checkin.mood_sore', 'Sore')
+                        : t('checkin.mood_anxious', 'Anxious');
+
+                    return (
+                      <button
+                        type="button"
+                        key={m}
+                        onClick={() => setFormMood(m)}
+                        className={`p-2 rounded-xl text-xs font-semibold capitalize border transition-all ${
+                          formMood === m
+                            ? 'bg-teal-50 border-teal-500 text-teal-900 shadow-2xs'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {moodLabel}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Pain */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-semibold text-slate-800">Pain Level (0 = None, 10 = Severe)</label>
+                  <label className="font-semibold text-slate-800">{t('checkin.pain_label', 'Pain Level (0 = None, 10 = Severe)')}</label>
                   <span className="font-bold text-teal-800 text-sm">{formPain} / 10</span>
                 </div>
                 <input
@@ -1085,7 +1123,7 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
               {/* Energy Level */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-semibold text-slate-800">Energy Level (1 = Very low, 5 = Energetic)</label>
+                  <label className="font-semibold text-slate-800">{t('checkin.energy_label', 'Energy Level (1 = Very low, 5 = Energetic)')}</label>
                   <span className="font-bold text-teal-800 text-sm">{formEnergy} / 5</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1108,7 +1146,7 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
 
               {/* Mobility Status */}
               <div className="space-y-1.5">
-                <label className="font-semibold text-slate-800 block">Mobility Status</label>
+                <label className="font-semibold text-slate-800 block">{t('checkin.mobility_label', 'Mobility Status')}</label>
                 <select
                   value={formMobility}
                   onChange={(e) => setFormMobility(e.target.value as any)}
@@ -1123,12 +1161,12 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
 
               {/* Free-text Reflection */}
               <div className="space-y-1.5">
-                <label className="font-semibold text-slate-800 block">Personal Recovery Notes (Optional)</label>
+                <label className="font-semibold text-slate-800 block">{t('checkin.notes_label', 'Personal Recovery Notes (Optional)')}</label>
                 <textarea
                   rows={3}
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="e.g., Slept 7 hours, incisions felt less tight after morning walk..."
+                  placeholder={t('checkin.notes_placeholder', 'e.g., Slept 7 hours, incisions felt less tight after morning walk...')}
                   className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-teal-600"
                 />
               </div>
@@ -1139,13 +1177,13 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
                   onClick={() => setShowCheckInForm(false)}
                   className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-medium"
                 >
-                  Cancel
+                  {t('checkin.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold shadow-xs"
                 >
-                  Save Check-In
+                  {t('checkin.submit', 'Save Check-In')}
                 </button>
               </div>
             </form>
