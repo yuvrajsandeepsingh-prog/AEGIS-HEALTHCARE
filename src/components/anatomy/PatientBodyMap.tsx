@@ -58,7 +58,7 @@ export const PatientBodyMap: React.FC<PatientBodyMapProps> = ({ onNavigateToTab 
   // 1. Identify currently authenticated patient and load their authorized records
   const patient = healthStore.getSelectedPatient();
   const reports = healthStore.getReports(patient.id);
-  const medications = healthStore.getMedications();
+  const medications = healthStore.getMedications(patient.id);
 
   // 2. Active filters & search
   const [activeSystem, setActiveSystem] = useState<AnatomicalSystem>('all');

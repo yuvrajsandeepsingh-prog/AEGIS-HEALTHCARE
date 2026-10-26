@@ -972,7 +972,15 @@ export const HealthProgressSection: React.FC<HealthProgressSectionProps> = ({
 
       {/* 4. Smart Care Timeline View */}
       {activeView === 'timeline' && (
-        <SmartCareTimeline onNavigateToTab={onNavigateToTab} />
+        <SmartCareTimeline
+          onNavigateToTab={(tab) => {
+            if (tab === 'health_progress') {
+              setActiveView('clinical');
+            } else if (onNavigateToTab) {
+              onNavigateToTab(tab);
+            }
+          }}
+        />
       )}
 
       {/* 5. Care Milestones Timeline View */}

@@ -192,9 +192,7 @@ export default function App() {
             )}
 
             {currentUser.role === 'doctor' && (
-              <div className="p-4 sm:p-6 lg:p-8">
-                <DoctorDashboard />
-              </div>
+              <DoctorDashboard />
             )}
 
             {currentUser.role === 'nurse' && (

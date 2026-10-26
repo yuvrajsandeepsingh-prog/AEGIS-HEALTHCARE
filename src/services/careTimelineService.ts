@@ -138,7 +138,7 @@ export function buildPatientCareTimeline(
   // -------------------------------------------------------------------------
   // 3. PRESCRIPTIONS & MEDICATION MAR LOGS
   // -------------------------------------------------------------------------
-  const medications = healthStore.getMedications();
+  const medications = healthStore.getMedications(patientId);
   medications.forEach((med) => {
     const { date, formatted, unavailable } = parseSafeDate(med.startDate);
     rawItems.push({
@@ -248,6 +248,16 @@ export function buildPatientCareTimeline(
   // -------------------------------------------------------------------------
   const clinicalVitals = healthStore.getClinicalVitals(patient.id);
   clinicalVitals.forEach((vital) => {
+    // If this vital was auto-generated from a patient-reported wellbeing check-in,
+    // skip it to prevent duplicate timeline entries, as it is already represented
+    // under category 'wellbeing_checkin' (Section 5).
+    const isPatientReported =
+      vital.id.startsWith('vit_patient_') ||
+      (typeof vital.recordedBy === 'object' && vital.recordedBy?.role?.toLowerCase().includes('patient'));
+    if (isPatientReported) {
+      return;
+    }
+
     const { date, formatted, unavailable } = parseSafeDate(vital.timestamp);
     const clinicianName = typeof vital.recordedBy === 'object' && vital.recordedBy?.name ? vital.recordedBy.name : (vital as any).recordedByName || 'Clinical Staff';
 
@@ -398,6 +408,9 @@ export function buildPatientCareTimeline(
     seenRefs.add(key);
     return true;
   });
+
+  // Guarantee chronological ordering (newest first) across all aggregated categories
+  deduplicated.sort((a, b) => b.rawDate.getTime() - a.rawDate.getTime());
 
   return deduplicated;
 }

@@ -34,13 +34,11 @@ export const StaffWorkloadView: React.FC<StaffWorkloadViewProps> = ({
   const [roleFilter, setRoleFilter] = useState<'all' | 'doctors' | 'nurses'>('all');
   const [search, setSearch] = useState('');
 
-  const admittedPatients = patients.filter((p) => p.admissionStatus === 'admitted');
-
   // Compute live caseloads from actual patient records
   const doctorWorkloadMap = new Map<string, number>();
   const nurseWorkloadMap = new Map<string, number>();
 
-  admittedPatients.forEach((p) => {
+  patients.forEach((p) => {
     if (p.primaryDoctorId) {
       doctorWorkloadMap.set(p.primaryDoctorId, (doctorWorkloadMap.get(p.primaryDoctorId) || 0) + 1);
     }
@@ -179,7 +177,7 @@ export const StaffWorkloadView: React.FC<StaffWorkloadViewProps> = ({
 
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                     <div>
-                      <span className="text-[10px] text-slate-400 block font-semibold">Active Inpatients</span>
+                      <span className="text-[10px] text-slate-400 block font-semibold">Assigned Patients</span>
                       <span className="text-base font-black text-slate-900">{liveCaseload}</span>
                     </div>
 

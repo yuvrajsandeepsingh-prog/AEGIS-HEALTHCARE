@@ -20,7 +20,7 @@ import { MedicationThumbnail } from '../common/MedicationThumbnail';
 
 export const PatientMedicationsTab: React.FC = () => {
   const patient = healthStore.getSelectedPatient();
-  const allMeds = healthStore.getMedications();
+  const allMeds = healthStore.getMedications(patient.id);
   const [tabFilter, setTabFilter] = useState<'active' | 'completed' | 'all'>('active');
   const [search, setSearch] = useState('');
 

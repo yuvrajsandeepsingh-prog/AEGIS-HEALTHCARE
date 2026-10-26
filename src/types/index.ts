@@ -62,6 +62,7 @@ export type MedicationForm = 'tablet' | 'capsule' | 'injection' | 'syrup' | 'inh
 
 export interface PrescriptionMedication {
   id: string;
+  patientId?: string;
   prescriptionId: string;
   rxNumber: string;
   name: string;
@@ -300,8 +301,11 @@ export interface Appointment {
   date: string;
   time: string;
   type: 'post_discharge_followup' | 'routine_check' | 'wound_inspection';
-  status: 'scheduled' | 'completed' | 'requested';
+  status: 'scheduled' | 'completed' | 'requested' | 'confirmed' | 'pending' | 'declined' | 'cancelled';
   notes: string;
+  bookedAtDate?: string;
+  declineReason?: string;
+  consultationMode?: 'in_person' | 'telehealth' | 'ward_visit';
 }
 
 // --- Hospital Management & Professional Directory Types ---

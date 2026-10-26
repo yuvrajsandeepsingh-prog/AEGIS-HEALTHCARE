@@ -45,7 +45,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const patient = healthStore.getSelectedPatient();
-  const medications = healthStore.getMedications();
+  const medications = healthStore.getMedications(patient.id);
   const activeMeds = medications.filter((m) => m.status === 'active');
   const appointments = healthStore.getAppointments(patient.id);
   const careTasks = healthStore.getCareTasks(patient.id);

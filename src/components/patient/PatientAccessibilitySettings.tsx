@@ -16,7 +16,8 @@ import {
   Clock,
   Sparkles
 } from 'lucide-react';
-import { useAccessibility, TextSize, AppLanguage } from '../../context/AccessibilityContext';
+import { useAccessibility, TextSize } from '../../context/AccessibilityContext';
+import { useLanguage, AppLanguage as MainAppLanguage } from '../../context/LanguageContext';
 import { healthStore } from '../../services/healthStore';
 
 export const PatientAccessibilitySettings: React.FC = () => {
@@ -25,14 +26,14 @@ export const PatientAccessibilitySettings: React.FC = () => {
     textSize,
     highContrast,
     reducedMotion,
-    language,
     setTextSize,
     setHighContrast,
     setReducedMotion,
-    setLanguage,
     resetToDefaults,
     t
   } = useAccessibility();
+
+  const { language: appLang, setLanguage: setAppLang } = useLanguage();
 
   // Emergency SOS state preserved from PatientEmergency.tsx
   const [sosMessage, setSosMessage] = useState('Acute abdominal discomfort post-discharge. Please assist.');
@@ -55,10 +56,9 @@ export const PatientAccessibilitySettings: React.FC = () => {
     { id: 'extra_large', label: 'Extra Large', desc: 'Maximum contrast & extra large sizing (1.3x scale)', sample: 'Sample text size' }
   ];
 
-  const languages: Array<{ id: AppLanguage; name: string; nativeName: string; coverage: string }> = [
-    { id: 'en', name: 'English (US)', nativeName: 'English', coverage: '100% Full UI & Clinical Record Language' },
-    { id: 'es', name: 'Spanish', nativeName: 'Español', coverage: 'UI Navigation & Buttons Translated (Medical Records in Source Language)' },
-    { id: 'fr', name: 'French', nativeName: 'Français', coverage: 'UI Navigation & Buttons Translated (Medical Records in Source Language)' }
+  const languages: Array<{ id: MainAppLanguage; name: string; nativeName: string; coverage: string }> = [
+    { id: 'en', name: 'English (US)', nativeName: 'English', coverage: 'Full UI & Clinical Record Interface' },
+    { id: 'hi', name: 'Hindi', nativeName: 'हिन्दी', coverage: 'सम्पूर्ण इंटरफ़ेस, नेविगेशन, कार्ड्स और टाइमलाइन' }
   ];
 
   return (
@@ -250,14 +250,14 @@ export const PatientAccessibilitySettings: React.FC = () => {
         </div>
 
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {languages.map((lang) => {
-              const isSelected = language === lang.id;
+              const isSelected = appLang === lang.id;
               return (
                 <button
                   key={lang.id}
                   type="button"
-                  onClick={() => setLanguage(lang.id)}
+                  onClick={() => setAppLang(lang.id)}
                   className={`p-4 rounded-2xl border text-left transition-all space-y-1 focus:ring-2 focus:ring-teal-700 focus:outline-none ${
                     isSelected
                       ? 'bg-indigo-50/80 border-indigo-500 shadow-2xs text-indigo-950 font-bold'

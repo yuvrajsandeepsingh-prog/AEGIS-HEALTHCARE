@@ -649,8 +649,15 @@ class HealthDataStore {
     return this.patients.find((p) => p.id === this.selectedPatientId) || this.patients[0];
   }
 
-  getPatients(): Patient[] {
+  getPatients(doctorId?: string): Patient[] {
+    if (doctorId) {
+      return this.patients.filter((p) => p.primaryDoctorId === doctorId);
+    }
     return this.patients;
+  }
+
+  getPatientsForDoctor(doctorId: string): Patient[] {
+    return this.patients.filter((p) => p.primaryDoctorId === doctorId);
   }
 
   getDoctors(): DoctorProfile[] {
@@ -1169,12 +1176,15 @@ class HealthDataStore {
   }
 
   getMedications(patientId?: string): PrescriptionMedication[] {
-    // In our prototype, medications belong to the selected patient
+    const targetPatientId = patientId || this.selectedPatientId;
+    if (targetPatientId) {
+      return this.medications.filter((m) => m.patientId === targetPatientId);
+    }
     return this.medications;
   }
 
-  getActiveMedications(): PrescriptionMedication[] {
-    return this.medications.filter((m) => m.status === 'active');
+  getActiveMedications(patientId?: string): PrescriptionMedication[] {
+    return this.getMedications(patientId).filter((m) => m.status === 'active');
   }
 
   getMARItems(): MARItem[] {
@@ -1235,6 +1245,85 @@ class HealthDataStore {
       return this.appointments.filter((a) => a.patientId === patientId);
     }
     return this.appointments;
+  }
+
+  getDoctorAppointments(doctorId?: string): Appointment[] {
+    const docId = doctorId || (this.currentUser.role === 'doctor' ? this.currentUser.id : 'usr_doc_chen');
+    const doctorPatients = this.getPatients(docId).map((p) => p.id);
+    return this.appointments.filter(
+      (a) => doctorPatients.includes(a.patientId) || a.doctorName.toLowerCase().includes('chen')
+    );
+  }
+
+  updateAppointmentStatus(
+    appointmentId: string,
+    newStatus: Appointment['status'],
+    declineReason?: string,
+    updatedNotes?: string
+  ): boolean {
+    const appt = this.appointments.find((a) => a.id === appointmentId);
+    if (!appt) return false;
+
+    const prevStatus = appt.status;
+    appt.status = newStatus;
+    if (declineReason) appt.declineReason = declineReason;
+    if (updatedNotes) appt.notes = updatedNotes;
+
+    const patient = this.patients.find((p) => p.id === appt.patientId);
+
+    // Notify patient
+    if (patient) {
+      this.notifications.unshift({
+        id: `notif_appt_${Date.now()}`,
+        recipientRole: 'patient',
+        recipientId: patient.id,
+        title: `Appointment Status: ${newStatus.toUpperCase()}`,
+        message: `Your consultation with ${appt.doctorName} on ${appt.date} at ${appt.time} was updated to "${newStatus}".${declineReason ? ` Reason: "${declineReason}"` : ''}`,
+        type: 'doctor_review',
+        timestamp: new Date().toISOString(),
+        isRead: false,
+        actionPayload: { patientId: patient.id }
+      });
+    }
+
+    this.notify();
+    return true;
+  }
+
+  rescheduleAppointment(
+    appointmentId: string,
+    newDate: string,
+    newTime: string,
+    notes?: string
+  ): boolean {
+    const appt = this.appointments.find((a) => a.id === appointmentId);
+    if (!appt) return false;
+
+    const prevDate = appt.date;
+    const prevTime = appt.time;
+    appt.date = newDate;
+    appt.time = newTime;
+    appt.status = 'scheduled';
+    if (notes) appt.notes = notes;
+
+    const patient = this.patients.find((p) => p.id === appt.patientId);
+
+    if (patient) {
+      this.notifications.unshift({
+        id: `notif_appt_resched_${Date.now()}`,
+        recipientRole: 'patient',
+        recipientId: patient.id,
+        title: 'Appointment Rescheduled',
+        message: `Your appointment with ${appt.doctorName} was rescheduled from ${prevDate} at ${prevTime} to ${newDate} at ${newTime}.`,
+        type: 'doctor_review',
+        timestamp: new Date().toISOString(),
+        isRead: false,
+        actionPayload: { patientId: patient.id }
+      });
+    }
+
+    this.notify();
+    return true;
   }
 
   getClinicalVitals(patientId?: string): ClinicalVitalRecord[] {
@@ -1363,10 +1452,12 @@ class HealthDataStore {
     med.physicalStockOverride = physicalCount;
     med.lastStockUpdateDate = new Date().toISOString();
 
+    const patientId = med.patientId || this.selectedPatientId;
+
     // Log medical record change
     this.recordChanges.unshift({
       id: `chg_${Date.now()}`,
-      patientId: this.selectedPatientId,
+      patientId,
       fieldName: `Medication Physical Stock · ${med.name}`,
       previousValue: `${previousCount} ${med.unitLabel}`,
       newValue: `${physicalCount} ${med.unitLabel}`,
@@ -1427,7 +1518,7 @@ class HealthDataStore {
     // Add to MAR
     this.marItems.unshift({
       id: `mar_${Date.now()}`,
-      patientId: this.selectedPatientId,
+      patientId: med.patientId || this.selectedPatientId,
       medicationId: med.id,
       medicationName: `${med.name} ${med.dosage}`,
       dosage: `${med.dosage} (${med.doseQuantity} ${med.unitLabel})`,
