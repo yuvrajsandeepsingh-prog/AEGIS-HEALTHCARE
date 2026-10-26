@@ -901,3 +901,26 @@ export interface PatientWellbeingCheckIn {
   mobilityStatus: 'resting' | 'moving_around_home' | 'walking_short_distance' | 'active';
   notes?: string;
 }
+
+export interface PatientMessage {
+  id: string;
+  patientId: string;
+  senderRole: 'patient' | 'doctor';
+  senderName: string;
+  text: string;
+  timestamp: string;
+  isRead: boolean;
+  relatedCategory?: 'medication' | 'symptoms' | 'appointment' | 'general' | 'lab_results';
+  isPrescriptionCard?: boolean;
+  prescriptionId?: string;
+  prescriptionItems?: Array<{
+    name: string;
+    dosage: string;
+    frequencyDescription: string;
+    durationDays: number;
+    instructions: string;
+    foodInteraction?: string;
+  }>;
+  isAddedToMedicines?: boolean;
+}
+

@@ -41,7 +41,8 @@ import {
   HospitalBed,
   BedStatus,
   ClinicalVitalRecord,
-  PatientWellbeingCheckIn
+  PatientWellbeingCheckIn,
+  PatientMessage
 } from '../types';
 import { getCareEventLabel, getShortEventLabel } from '../utils/careFormatters';
 import {
@@ -166,6 +167,108 @@ class HealthDataStore {
   private marItems: MARItem[] = [...DEMO_MAR_ITEMS];
   private clinicalVitals: ClinicalVitalRecord[] = [...DEMO_CLINICAL_VITALS];
   private wellbeingCheckIns: PatientWellbeingCheckIn[] = [...DEMO_WELLBEING_CHECKINS];
+  private messages: PatientMessage[] = [
+    {
+      id: 'msg_vance_1',
+      patientId: 'pat_david_vance',
+      senderRole: 'patient',
+      senderName: 'David Vance',
+      text: 'Good afternoon Dr. Chen, I checked my morning fasting blood glucose and it was 138 mg/dL. My blood pressure reading was 128/82. Should I keep the Metformin dosage at 500mg or increase?',
+      timestamp: 'Yesterday 16:30',
+      isRead: true,
+      relatedCategory: 'medication'
+    },
+    {
+      id: 'msg_vance_2',
+      patientId: 'pat_david_vance',
+      senderRole: 'patient',
+      senderName: 'David Vance',
+      text: 'Also following up on my lab request for the HbA1c panel. Has the lab result come through from the central clinic?',
+      timestamp: 'Today 08:15',
+      isRead: false,
+      relatedCategory: 'lab_results'
+    },
+    {
+      id: 'msg_garza_1',
+      patientId: 'pat_elena_garza',
+      senderRole: 'patient',
+      senderName: 'Elena Garza',
+      text: 'Dr. Chen, the surgical incision site is looking very clean today. The nurse gave me the morning pain medication, but I wanted to ask if I can start light range-of-motion exercises with physical therapy this afternoon?',
+      timestamp: 'Today 07:45',
+      isRead: false,
+      relatedCategory: 'general'
+    },
+    {
+      id: 'msg_chen_1',
+      patientId: 'pat_robert_chen',
+      senderRole: 'patient',
+      senderName: 'Robert Chen',
+      text: 'Hello Dr. Chen, my cough has noticeably decreased after starting the Albuterol inhaler. Chest tightness is much better today.',
+      timestamp: 'Yesterday 14:10',
+      isRead: true,
+      relatedCategory: 'symptoms'
+    },
+    {
+      id: 'msg_chen_2',
+      patientId: 'pat_robert_chen',
+      senderRole: 'doctor',
+      senderName: 'Dr. Alistair Chen, MD',
+      text: 'Glad to hear Robert! Continue using the inhaler every 6 hours as prescribed. Let me know if you experience any shortness of breath.',
+      timestamp: 'Yesterday 15:00',
+      isRead: true,
+      relatedCategory: 'symptoms'
+    },
+    {
+      id: 'msg_chen_3',
+      patientId: 'pat_robert_chen',
+      senderRole: 'patient',
+      senderName: 'Robert Chen',
+      text: 'Thank you Doctor. I will continue the full course. Peak flow reading this morning was 410 L/min.',
+      timestamp: 'Today 09:10',
+      isRead: false,
+      relatedCategory: 'symptoms'
+    },
+    {
+      id: 'msg_maddox_1',
+      patientId: 'pat_rachel_maddox',
+      senderRole: 'patient',
+      senderName: 'Rachel Maddox',
+      text: 'Dr. Chen, my weight has been steady at 64.2 kg over the last 3 days. No swelling in my ankles.',
+      timestamp: '2 days ago',
+      isRead: true,
+      relatedCategory: 'general'
+    },
+    {
+      id: 'msg_maddox_2',
+      patientId: 'pat_rachel_maddox',
+      senderRole: 'doctor',
+      senderName: 'Dr. Alistair Chen, MD',
+      text: 'Excellent news Rachel. Your fluid balance management is right on target. Keep monitoring daily weight.',
+      timestamp: '2 days ago',
+      isRead: true,
+      relatedCategory: 'general'
+    },
+    {
+      id: 'msg_maddox_3',
+      patientId: 'pat_rachel_maddox',
+      senderRole: 'patient',
+      senderName: 'Rachel Maddox',
+      text: 'Doctor, should I take my Lisinopril morning dose before or after breakfast?',
+      timestamp: 'Yesterday 19:20',
+      isRead: false,
+      relatedCategory: 'medication'
+    },
+    {
+      id: 'msg_kravitz_1',
+      patientId: 'pat_zoe_kravitz',
+      senderRole: 'patient',
+      senderName: 'Zoe Kravitz',
+      text: 'Good morning Dr. Chen. Pain at the laparoscopic incision is down to 2/10. Is it okay for me to return to light office work tomorrow?',
+      timestamp: 'Today 08:50',
+      isRead: false,
+      relatedCategory: 'general'
+    }
+  ];
 
   // Financial & Payments canonical data
   private invoices: PatientInvoice[] = [...DEMO_PATIENT_INVOICES];
@@ -190,11 +293,83 @@ class HealthDataStore {
 
   constructor() {
     this.restoreSession();
+    this.restorePatientsState();
+    this.restoreMedicationsState();
     this.restoreFinanceState();
     this.restoreWellbeingState();
     this.restoreVitalsState();
+    this.restoreMessagesState();
     this.initBeds();
   }
+
+  private restoreMedicationsState() {
+    try {
+      const saved = localStorage.getItem('aegishealth_demo_medications');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.medications = parsed;
+        }
+      }
+    } catch {
+      // storage fallback
+    }
+  }
+
+  private persistMedicationsState() {
+    try {
+      localStorage.setItem('aegishealth_demo_medications', JSON.stringify(this.medications));
+    } catch {
+      // storage fallback
+    }
+  }
+
+  private restorePatientsState() {
+
+    try {
+      const saved = localStorage.getItem('aegishealth_demo_patients');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.patients = parsed;
+        }
+      }
+    } catch {
+      // storage fallback
+    }
+  }
+
+  private persistPatientsState() {
+    try {
+      localStorage.setItem('aegishealth_demo_patients', JSON.stringify(this.patients));
+    } catch {
+      // storage fallback
+    }
+  }
+
+  private restoreMessagesState() {
+    try {
+      const saved = localStorage.getItem('aegishealth_patient_messages');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.messages = parsed;
+        }
+      }
+    } catch {
+      // storage fallback
+    }
+  }
+
+  private persistMessagesState() {
+    try {
+      localStorage.setItem('aegishealth_patient_messages', JSON.stringify(this.messages));
+    } catch {
+      // storage fallback
+    }
+  }
+
+
 
   private restoreWellbeingState() {
     try {
@@ -972,6 +1147,8 @@ class HealthDataStore {
     patient.primaryDoctorName = doctor.name;
     patient.assignedNurseId = nurse.id;
     patient.assignedNurseName = nurse.name;
+
+    this.persistPatientsState();
 
     // Log record change
     this.recordChanges.unshift({
@@ -2761,6 +2938,298 @@ class HealthDataStore {
     });
     this.notify();
   }
+
+  // --- Follow-up Messaging Methods ---
+  sendPatientMessage(patientId: string, text: string, category?: PatientMessage['relatedCategory']): PatientMessage {
+    const patient = this.patients.find((p) => p.id === patientId) || this.getSelectedPatient();
+    const timeStr = 'Today ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newMsg: PatientMessage = {
+      id: `msg_pat_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      patientId: patient.id,
+      senderRole: 'patient',
+      senderName: patient.name,
+      text: text.trim(),
+      timestamp: timeStr,
+      isRead: false,
+      relatedCategory: category || 'general'
+    };
+
+    this.messages.push(newMsg);
+    this.persistMessagesState();
+
+    this.logAccessAudit(
+      patient.id,
+      patient.name,
+      patient.id,
+      'patient',
+      'Patient Communication Portal',
+      `Sent follow-up message to attending physician ${patient.primaryDoctorName}`
+    );
+
+    this.notify();
+    return newMsg;
+  }
+
+  getPatientMessages(patientId: string): PatientMessage[] {
+    return this.messages.filter((m) => m.patientId === patientId);
+  }
+
+
+  getUnreadMessageCount(patientId?: string): number {
+    if (patientId) {
+      return this.messages.filter(
+        (m) => m.patientId === patientId && !m.isRead && m.senderRole === 'patient'
+      ).length;
+    }
+    const doctorPatientIds = new Set(this.getPatients('usr_doc_chen').map((p) => p.id));
+    return this.messages.filter(
+      (m) => doctorPatientIds.has(m.patientId) && !m.isRead && m.senderRole === 'patient'
+    ).length;
+  }
+
+  sendDoctorReply(patientId: string, text: string): PatientMessage {
+    const timeStr = 'Today ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    
+    // Automatically mark patient messages as read when doctor replies
+    this.messages.forEach((m) => {
+      if (m.patientId === patientId && m.senderRole === 'patient') {
+        m.isRead = true;
+      }
+    });
+
+    const replyMsg: PatientMessage = {
+      id: `msg_doc_${Date.now()}`,
+      patientId,
+      senderRole: 'doctor',
+      senderName: this.currentUser.name || 'Dr. Alistair Chen, MD',
+      text: text.trim(),
+      timestamp: timeStr,
+      isRead: true,
+      relatedCategory: 'general'
+    };
+
+    this.messages.push(replyMsg);
+    this.persistMessagesState();
+
+    this.logAccessAudit(
+      patientId,
+      this.currentUser.name,
+      this.currentUser.id,
+      'doctor',
+      'Doctor Follow-up Inbox',
+      `Sent clinical follow-up reply to patient`
+    );
+
+    this.notify();
+    return replyMsg;
+  }
+
+  markMessagesAsRead(patientId: string): void {
+    let updated = false;
+    this.messages.forEach((m) => {
+      if (m.patientId === patientId && !m.isRead && m.senderRole === 'patient') {
+        m.isRead = true;
+        updated = true;
+      }
+    });
+    if (updated) {
+      this.persistMessagesState();
+      this.notify();
+    }
+  }
+
+  sendPrescriptionCardMessage(
+    patientId: string,
+    prescriptionId: string,
+    prescriptionSummaryText: string,
+    items: Array<{
+      name: string;
+      dosage: string;
+      frequencyDescription: string;
+      durationDays: number;
+      instructions: string;
+      foodInteraction?: string;
+    }>
+  ): PatientMessage {
+    const timeStr = 'Today ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const doctorName = this.currentUser.name || 'Dr. Alistair Chen, MD';
+
+    const cardMsg: PatientMessage = {
+      id: `msg_rx_card_${Date.now()}`,
+      patientId,
+      senderRole: 'doctor',
+      senderName: doctorName,
+      text: prescriptionSummaryText,
+      timestamp: timeStr,
+      isRead: true,
+      relatedCategory: 'medication',
+      isPrescriptionCard: true,
+      prescriptionId,
+      prescriptionItems: items,
+      isAddedToMedicines: false
+    };
+
+    this.messages.push(cardMsg);
+    this.persistMessagesState();
+    this.notify();
+    return cardMsg;
+  }
+
+  markPrescriptionAddedToMedicines(messageId: string): void {
+    const msg = this.messages.find((m) => m.id === messageId);
+    if (msg && msg.isPrescriptionCard) {
+      msg.isAddedToMedicines = true;
+      this.persistMessagesState();
+      this.notify();
+    }
+  }
+
+
+  // --- Prescription Issue & Discontinuation Methods ---
+  issuePrescription(payload: {
+    patientId: string;
+    doctorId?: string;
+    diagnosis?: string;
+    clinicalNotes?: string;
+    medicines: Array<{
+      name: string;
+      genericName?: string;
+      dosage: string;
+      form?: 'tablet' | 'capsule' | 'injection' | 'syrup' | 'inhaler' | 'cream' | 'drops';
+      unitLabel?: string;
+      frequencyDescription?: string;
+      timesPerDay?: number;
+      scheduleTimes?: string[];
+      doseQuantity?: number;
+      durationDays?: number;
+      instructions: string;
+      warnings?: string;
+      foodInteraction?: 'Take with food' | 'Take on empty stomach' | 'Take without regard to meals';
+      colorTag?: string;
+      pillShape?: 'round' | 'oval' | 'capsule';
+    }>;
+  }): PrescriptionMedication[] {
+    const patient = this.patients.find((p) => p.id === payload.patientId) || this.getSelectedPatient();
+    const doctor = this.doctors.find((d) => d.id === (payload.doctorId || this.currentUser.id)) || this.doctors[0];
+
+    const prescriptionId = `rx_${Date.now()}`;
+    const rxNumber = `RX-2026-${Math.floor(10000 + Math.random() * 90000)}`;
+    const startDateStr = new Date().toISOString().split('T')[0];
+
+    const createdMeds: PrescriptionMedication[] = payload.medicines.map((medItem, index) => {
+      const durationDays = medItem.durationDays || 14;
+      const endDateObj = new Date();
+      endDateObj.setDate(endDateObj.getDate() + durationDays);
+      const endDateStr = endDateObj.toISOString().split('T')[0];
+
+      const dailyQuantity = Math.max(1, (medItem.timesPerDay || 1) * (medItem.doseQuantity || 1));
+      const startingQuantity = dailyQuantity * durationDays;
+
+      return {
+        id: `med_rx_${Date.now()}_${index}`,
+        patientId: patient.id,
+        prescriptionId,
+        rxNumber,
+        name: medItem.name.trim(),
+        genericName: (medItem.genericName || medItem.name).trim(),
+        dosage: medItem.dosage.trim(),
+        form: medItem.form || 'tablet',
+        unitLabel: medItem.unitLabel || 'tablets',
+        frequencyDescription: medItem.frequencyDescription || `${medItem.timesPerDay || 1} times daily`,
+        timesPerDay: medItem.timesPerDay || 1,
+        scheduleTimes: medItem.scheduleTimes && medItem.scheduleTimes.length > 0 ? medItem.scheduleTimes : ['08:00', '20:00'],
+        doseQuantity: medItem.doseQuantity || 1,
+        startingQuantity,
+        recordedDosesTaken: 0,
+        lowStockThresholdDays: 3,
+        prescribingDoctor: {
+          id: doctor.id,
+          name: doctor.name,
+          specialty: doctor.specialty,
+          hospital: doctor.currentHospital || 'St. Jude Medical Center',
+          license: doctor.licenseNumber || 'MD-84920'
+        },
+        startDate: startDateStr,
+        endDate: endDateStr,
+        durationDays,
+        instructions: medItem.instructions.trim(),
+        warnings: medItem.warnings || 'Take as directed by prescribing physician.',
+        foodInteraction: medItem.foodInteraction || 'Take with food',
+        sideEffects: ['Mild gastrointestinal discomfort', 'Mild drowsiness'],
+        status: 'active',
+        colorTag: medItem.colorTag || '#4f46e5',
+        pillShape: medItem.pillShape || 'round'
+      };
+    });
+
+    this.medications.unshift(...createdMeds);
+    this.persistMedicationsState();
+
+    // Record change audit
+    this.recordChanges.unshift({
+      id: `chg_rx_${Date.now()}`,
+      patientId: patient.id,
+      fieldName: 'Digital Prescription Issued',
+      previousValue: 'None',
+      newValue: `Rx #${rxNumber}: ${createdMeds.map((m) => m.name).join(', ')}`,
+      changedByUserId: doctor.id,
+      changedByName: doctor.name,
+      role: 'doctor',
+      timestamp: new Date().toISOString(),
+      clinicalReason: payload.clinicalNotes || `Issued by ${doctor.name} for ${patient.diagnosis || 'Clinical treatment'}`,
+      encounterId: patient.currentEncounterId
+    });
+
+    // Patient notification
+    this.addNotification({
+      recipientRole: 'patient',
+      recipientId: patient.id,
+      title: 'New Digital Prescription Issued',
+      message: `Dr. ${doctor.name} has issued a new prescription (${createdMeds.map((m) => m.name).join(', ')}). Review your updated Medicines schedule.`,
+      type: 'doctor_review',
+      actionPayload: { patientId: patient.id }
+    });
+
+    this.logAccessAudit(
+      patient.id,
+      doctor.name,
+      doctor.id,
+      'doctor',
+      'Clinical Pharmacy & Prescribing Desk',
+      `Issued digital prescription ${rxNumber} (${createdMeds.length} items) for ${patient.name}`
+    );
+
+    this.notify();
+    return createdMeds;
+  }
+
+  discontinueMedication(medicationId: string, reason?: string): boolean {
+    const med = this.medications.find((m) => m.id === medicationId);
+    if (!med) return false;
+
+    med.status = 'discontinued';
+    this.persistMedicationsState();
+
+    this.recordChanges.unshift({
+      id: `chg_disc_${Date.now()}`,
+      patientId: med.patientId || this.selectedPatientId,
+      fieldName: 'Prescription Discontinued',
+      previousValue: `Active (${med.name})`,
+      newValue: `Discontinued (${med.name})`,
+      changedByUserId: this.currentUser.id,
+      changedByName: this.currentUser.name,
+      role: 'doctor',
+      timestamp: new Date().toISOString(),
+      clinicalReason: reason || 'Therapy discontinued by attending physician',
+      encounterId: this.getSelectedPatient().currentEncounterId
+    });
+
+    this.notify();
+    return true;
+  }
 }
 
 export const healthStore = new HealthDataStore();
+
+

@@ -36,7 +36,8 @@ import { DoctorPatientList } from './DoctorPatientList';
 import { DoctorSidebar, DoctorNavRoute } from './DoctorSidebar';
 import { DoctorDailyWorkspace } from './DoctorDailyWorkspace';
 import { DoctorAppointmentsView } from './DoctorAppointmentsView';
-import { DoctorFollowupsView } from './DoctorFollowupsView';
+import { DoctorFollowupsInbox } from './DoctorFollowupsInbox';
+
 
 export const DoctorDashboard: React.FC = () => {
   const [, setTick] = useState(0);
@@ -295,7 +296,7 @@ export const DoctorDashboard: React.FC = () => {
             )}
 
             {currentRoute === 'followups' && (
-              <DoctorFollowupsView
+              <DoctorFollowupsInbox
                 patients={patients}
                 onSelectPatient={(pid, tab) => handleOpenPatientChart(pid, tab)}
               />

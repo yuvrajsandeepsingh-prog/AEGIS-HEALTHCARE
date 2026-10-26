@@ -16,6 +16,8 @@ import {
   Building2
 } from 'lucide-react';
 
+import { healthStore } from '../../services/healthStore';
+
 export type DoctorNavRoute =
   | 'dashboard'
   | 'my_patients'
@@ -48,6 +50,8 @@ export const DoctorSidebar: React.FC<DoctorSidebarProps> = ({
   isCollapsed = false,
   onToggleCollapse
 }) => {
+  const unreadFollowups = healthStore.getUnreadMessageCount();
+
   const primaryNavItems = [
     {
       id: 'dashboard' as DoctorNavRoute,
@@ -71,8 +75,9 @@ export const DoctorSidebar: React.FC<DoctorSidebarProps> = ({
       id: 'followups' as DoctorNavRoute,
       label: 'Follow-ups',
       icon: Clock,
-      badge: null
+      badge: unreadFollowups > 0 ? `${unreadFollowups}` : null
     },
+
     {
       id: 'care_team' as DoctorNavRoute,
       label: 'Care Team',
