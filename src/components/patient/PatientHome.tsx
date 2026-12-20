@@ -1,38 +1,52 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Compass,
   Dna,
   Eye,
   FileCheck2,
   FileText,
+  HelpCircle,
   MapPin,
   MessageSquare,
   Package,
   Pill,
   ShieldCheck,
-  Stethoscope,
-  ClipboardCheck
+  Stethoscope
 } from 'lucide-react';
 import { healthStore, calculateMedicationStock } from '../../services/healthStore';
 import { getPatientPostOpRecovery } from '../../data/postOpRecoveryData';
 import { CareTask, PrescriptionMedication } from '../../types';
-import { getShortEventLabel } from '../../utils/careFormatters';
+import {
+  APPOINTMENT_REMINDER_WINDOW_DAYS,
+  daysBetweenDateKeys,
+  extractDateKey,
+  formatClinicalDate,
+  formatClinicalTime,
+  formatLoggedTimestamp,
+  formatShortClinicalDate,
+  getCareVerificationMeta,
+  isAppointmentUpcoming,
+  isAppointmentWithinReminderWindow,
+  isPrescriptionActiveOnDate,
+  parseTimeToMinutes
+} from '../../utils/clinicalDate';
 import { StockUpdateModal } from './StockUpdateModal';
 import { PrescriptionModal } from './PrescriptionModal';
 import { MedicationDetailModal } from './MedicationDetailModal';
 import { PatientConfirmationModal } from './PatientConfirmationModal';
 import { PatientRecoveryGuidelines } from './PatientRecoveryGuidelines';
 import { ThoughtOfTheDay } from './ThoughtOfTheDay';
-import { formatRemainingWindow } from './PatientCareConfirmationsTab';
 import { PatientTab } from '../layout/PatientSidebar';
 
 interface PatientHomeProps {
@@ -48,18 +62,11 @@ interface TimelineDose {
   minutes: number;
   med: PrescriptionMedication;
   status: DoseStatus;
-  administeredTime?: string;
-}
-
-function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.match(/(\d{1,2}):(\d{2})/);
-  if (!match) return 0;
-  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+  loggedLabel?: string;
 }
 
 function getGreetingForTime(simulatedTime: string): string {
-  const mins = parseTimeToMinutes(simulatedTime);
-  const hour = Math.floor(mins / 60);
+  const hour = Math.floor(parseTimeToMinutes(simulatedTime) / 60);
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
@@ -75,136 +82,165 @@ function getInitials(name: string): string {
     .join('');
 }
 
-function computeRecoveryDay(surgeryDate?: string, admissionDate?: string): number | null {
-  const source = surgeryDate || admissionDate;
-  if (!source) return null;
-  const datePart = source.split(' ')[0];
-  const parsed = new Date(datePart);
-  if (Number.isNaN(parsed.getTime())) return null;
-  const diffDays = Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDays < 0) return null;
-  return Math.min(diffDays, 365);
+function formatAppointmentType(type: string): string {
+  switch (type) {
+    case 'post_discharge_followup':
+      return 'Post-Discharge Follow-up';
+    case 'wound_inspection':
+      return 'Wound Inspection';
+    default:
+      return 'Routine Check';
+  }
 }
 
 /** Minimal SVG circular progress ring for medication adherence */
 const AdherenceRing: React.FC<{ percent: number }> = ({ percent }) => {
   const clamped = Math.max(0, Math.min(100, percent));
-  const radius = 20;
+  const radius = 19;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
   return (
-    <svg width="50" height="50" viewBox="0 0 50 50" className="shrink-0" aria-hidden="true">
+    <svg width="48" height="48" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+      <circle cx="24" cy="24" r={radius} fill="none" stroke="#E7F2EE" strokeWidth="4.5" />
       <circle
-        cx="25"
-        cy="25"
-        r={radius}
-        fill="none"
-        stroke="#E7F2EE"
-        strokeWidth="5"
-      />
-      <circle
-        cx="25"
-        cy="25"
+        cx="24"
+        cy="24"
         r={radius}
         fill="none"
         stroke="#287C73"
-        strokeWidth="5"
+        strokeWidth="4.5"
         strokeLinecap="round"
         strokeDasharray={circumference}
         strokeDashoffset={strokeDashoffset}
-        transform="rotate(-90 25 25)"
+        transform="rotate(-90 24 24)"
         className="transition-all duration-500"
       />
     </svg>
   );
 };
 
-/** Minimal SVG sparkline rendered only when 2+ historical points exist */
-const MiniTrendChart: React.FC<{
+/** Readable SVG trend chart rendered only when 2+ real recorded readings exist */
+const TrendSparkline: React.FC<{
   values: number[];
-  color?: string;
+  unit: string;
   label: string;
-}> = ({ values, color = '#287C73', label }) => {
+  color?: string;
+}> = ({ values, unit, label, color = '#287C73' }) => {
   if (values.length < 2) return null;
-  const width = 120;
-  const height = 28;
-  const pad = 3;
+  const width = 136;
+  const height = 38;
+  const padX = 6;
+  const padY = 6;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || 1;
 
-  const points = values.map((val, idx) => {
-    const x = pad + (idx / (values.length - 1)) * (width - pad * 2);
-    const y = height - pad - ((val - min) / range) * (height - pad * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  const coords = values.map((val, idx) => {
+    const x = padX + (idx / (values.length - 1)) * (width - padX * 2);
+    const y = height - padY - ((val - min) / range) * (height - padY * 2);
+    return { x, y, val };
   });
 
-  const last = points[points.length - 1].split(',');
+  const pointsAttr = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const areaAttr = `${padX},${height - padY} ${pointsAttr} ${coords[coords.length - 1].x.toFixed(1)},${height - padY}`;
+  const last = coords[coords.length - 1];
 
   return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      className="w-24 h-7 shrink-0"
-      role="img"
-      aria-label={`${label} trend`}
-    >
-      <polyline
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={points.join(' ')}
-      />
-      <circle cx={last[0]} cy={last[1]} r="2.8" fill={color} />
-    </svg>
+    <div className="space-y-1 shrink-0">
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-[120px] sm:w-[136px] h-[36px]"
+        role="img"
+        aria-label={`${label} trend from ${values[0]}${unit} to ${last.val}${unit}`}
+      >
+        <line
+          x1={padX}
+          y1={height - padY}
+          x2={width - padX}
+          y2={height - padY}
+          stroke="#E2E8ED"
+          strokeWidth="1"
+        />
+        <polygon points={areaAttr} fill={color} fillOpacity="0.08" />
+        <polyline
+          fill="none"
+          stroke={color}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={pointsAttr}
+        />
+        {coords.map((c, idx) => (
+          <circle
+            key={idx}
+            cx={c.x}
+            cy={c.y}
+            r={idx === coords.length - 1 ? 3 : 2}
+            fill={idx === coords.length - 1 ? color : '#FFFFFF'}
+            stroke={color}
+            strokeWidth="1.5"
+          />
+        ))}
+      </svg>
+      <div className="flex items-center justify-between text-[11px] text-[#626B73] tabular-nums px-0.5">
+        <span>Low {min}{unit}</span>
+        <span>High {max}{unit}</span>
+      </div>
+    </div>
   );
 };
 
-/** Lightweight anatomical torso SVG preview — avoids loading heavy 3D WebGL on homepage */
+/** Lightweight anatomical torso SVG preview — zero WebGL loaded on homepage */
 const BodyMapPreviewSvg: React.FC<{ highlightLabel?: string }> = ({ highlightLabel }) => (
   <svg
-    viewBox="0 0 140 160"
-    className="w-28 h-32 shrink-0"
+    viewBox="0 0 132 152"
+    className="w-24 sm:w-28 h-28 sm:h-32 shrink-0"
     role="img"
     aria-label={highlightLabel ? `Body outline highlighting ${highlightLabel}` : 'Body outline preview'}
   >
-    <g fill="#E7F2EE" stroke="#287C73" strokeWidth="1.6" strokeOpacity="0.45">
-      {/* Head */}
-      <circle cx="70" cy="22" r="13" />
-      {/* Neck & Shoulders & Torso */}
-      <path d="M62 35 L62 42 C47 45 36 53 33 66 L28 100 C27 104 33 106 36 101 L43 74 L46 112 L46 146 C46 151 54 152 57 146 L68 114 L72 114 L83 146 C86 152 94 151 94 146 L94 112 L97 74 L104 101 C107 106 113 104 112 100 L107 66 C104 53 93 45 78 42 L78 35 Z" />
+    <g fill="#E7F2EE" stroke="#287C73" strokeWidth="1.5" strokeOpacity="0.45">
+      <circle cx="66" cy="21" r="12.5" />
+      <path d="M58 34 L58 41 C44 44 33 52 30 64 L25 96 C24 100 30 102 33 97 L40 71 L43 108 L43 140 C43 145 50 146 53 140 L64 110 L68 110 L79 140 C82 146 89 145 89 140 L89 108 L92 71 L99 97 C102 102 108 100 107 96 L102 64 C99 52 88 44 74 41 L74 34 Z" />
     </g>
     {/* Subtle treatment site marker (Right Upper Quadrant — Gallbladder Fossa) */}
-    <circle cx="60" cy="82" r="11" fill="#287C73" fillOpacity="0.16" />
-    <circle cx="60" cy="82" r="5" fill="#287C73" />
-    <line x1="65" y1="82" x2="112" y2="82" stroke="#287C73" strokeWidth="1.2" strokeDasharray="3 2" strokeOpacity="0.7" />
-    <circle cx="114" cy="82" r="2.2" fill="#287C73" />
+    <circle cx="56" cy="79" r="10.5" fill="#287C73" fillOpacity="0.16" />
+    <circle cx="56" cy="79" r="4.5" fill="#287C73" />
+    <line x1="61" y1="79" x2="105" y2="79" stroke="#287C73" strokeWidth="1.2" strokeDasharray="3 2" strokeOpacity="0.7" />
+    <circle cx="107" cy="79" r="2.2" fill="#287C73" />
   </svg>
 );
 
 export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => {
   const patient = healthStore.getSelectedPatient();
   const medications = healthStore.getMedications(patient.id);
-  const activeMeds = medications.filter((m) => m.status === 'active');
   const appointments = healthStore.getAppointments(patient.id);
   const careTasks = healthStore.getCareTasks(patient.id);
+  const notifications = healthStore.getNotifications('patient');
+
+  // Single consistent clinical date-time source from healthStore
+  const simulatedDate = healthStore.getSimulatedDate();
   const simulatedTime = healthStore.getSimulatedTime();
-  const marItems = healthStore.getMARItems().filter((m) => m.patientId === patient.id);
+  const simulatedNow = healthStore.getSimulatedNow();
+  const simulatedNowMs = simulatedNow.getTime();
+
+  const marItemsToday = healthStore
+    .getMARItems()
+    .filter((m) => m.patientId === patient.id && m.scheduledDate === simulatedDate);
+
   const allVitals = healthStore.getClinicalVitals(patient.id);
   const postOpRecord = getPatientPostOpRecovery(patient.id);
   const primaryDoctor = healthStore.getDoctorById(patient.primaryDoctorId);
   const assignedNurse = healthStore.getNurseById(patient.assignedNurseId);
 
   const [showCareDetails, setShowCareDetails] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
   const [showAllDoses, setShowAllDoses] = useState(false);
   const [guidelinesExpanded, setGuidelinesExpanded] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Modals (preserving all existing medication & verification workflows)
+  // Modals (preserving every existing clinical workflow)
   const [selectedMedForStock, setSelectedMedForStock] = useState<PrescriptionMedication | null>(null);
   const [selectedMedForRx, setSelectedMedForRx] = useState<PrescriptionMedication | null>(null);
   const [selectedMedForDetail, setSelectedMedForDetail] = useState<PrescriptionMedication | null>(null);
@@ -212,21 +248,23 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
   const [doseRecordedRecently, setDoseRecordedRecently] = useState<Record<string, string>>({});
   const [doseFeedbackToast, setDoseFeedbackToast] = useState<string | null>(null);
 
-  // Tick every 30s so 4h confirmation countdown remains accurate
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
-    return () => window.clearInterval(id);
-  }, []);
-
   const firstName = patient.name.split(' ')[0] || patient.name;
   const greeting = getGreetingForTime(simulatedTime);
-  const formattedToday = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric'
-  });
+  const formattedClinicalDate = formatClinicalDate(simulatedDate);
 
-  const recoveryDay = computeRecoveryDay(postOpRecord?.surgeryDate, patient.admissionDate);
+  // Only prescriptions genuinely active on simulatedDate (expired prescriptions excluded)
+  const activeMeds = useMemo(
+    () => medications.filter((m) => isPrescriptionActiveOnDate(m, simulatedDate)),
+    [medications, simulatedDate]
+  );
+
+  // Dynamic recovery day computed strictly against simulatedDate using patient's admissionDate
+  // (matches historical Admission Day / Post-Op Day 1..3 vitals cleanly without rewriting records)
+  const admissionDateKey = extractDateKey(patient.admissionDate);
+  const recoveryDay = admissionDateKey
+    ? daysBetweenDateKeys(admissionDateKey, simulatedDate)
+    : null;
+
   const sortedVitals = useMemo(
     () =>
       [...allVitals].sort(
@@ -236,7 +274,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
   );
   const latestVital = sortedVitals.length > 0 ? sortedVitals[sortedVitals.length - 1] : undefined;
 
-  // Build chronological medication timeline strictly from activeMeds scheduleTimes + real MAR records
+  // Build chronological medication timeline strictly from activeMeds + TODAY's MAR records
   const nowMinutes = parseTimeToMinutes(simulatedTime);
   const timelineDoses: TimelineDose[] = useMemo(() => {
     const entries: TimelineDose[] = [];
@@ -244,13 +282,14 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
       const times = med.scheduleTimes && med.scheduleTimes.length > 0 ? med.scheduleTimes : [];
       for (const time of times) {
         const mins = parseTimeToMinutes(time);
-        const matchedMar = marItems.find(
+        const matchedMar = marItemsToday.find(
           (item) =>
             item.medicationId === med.id &&
             item.scheduledTime.slice(0, 5) === time.slice(0, 5) &&
             item.status === 'administered'
         );
-        const isLoggedRecently = Boolean(doseRecordedRecently[med.id]) && Math.abs(mins - nowMinutes) <= 90;
+        const isLoggedRecently =
+          Boolean(doseRecordedRecently[med.id]) && Math.abs(mins - nowMinutes) <= 90;
 
         let status: DoseStatus;
         if (matchedMar || isLoggedRecently) {
@@ -263,18 +302,24 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
           status = 'upcoming';
         }
 
+        const loggedLabel = matchedMar?.administeredTime
+          ? formatLoggedTimestamp(matchedMar.administeredTime, simulatedDate)
+          : isLoggedRecently
+          ? formatLoggedTimestamp(doseRecordedRecently[med.id], simulatedDate)
+          : undefined;
+
         entries.push({
           key: `${med.id}_${time}`,
           time,
           minutes: mins,
           med,
           status,
-          administeredTime: matchedMar?.administeredTime || (isLoggedRecently ? doseRecordedRecently[med.id] : undefined)
+          loggedLabel
         });
       }
     }
     return entries.sort((a, b) => a.minutes - b.minutes || a.med.name.localeCompare(b.med.name));
-  }, [activeMeds, marItems, nowMinutes, doseRecordedRecently]);
+  }, [activeMeds, marItemsToday, nowMinutes, doseRecordedRecently, simulatedDate]);
 
   const totalScheduledToday = timelineDoses.length;
   const completedTodayCount = timelineDoses.filter((d) => d.status === 'taken').length;
@@ -286,31 +331,69 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
   const upcomingDose = timelineDoses.find((d) => d.status === 'upcoming');
   const nextDose = dueNowDose || upcomingDose || null;
 
-  // Alerts for Prioritized Action Center (renders ONLY when real alerts exist)
-  const pendingConfirmTasks = careTasks.filter((t) => t.status === 'staff_recorded_pending_patient');
-  const disputedTasks = careTasks.filter((t) => t.status === 'disputed');
-  const overdueConfirmTasks = careTasks.filter((t) => t.status === 'confirmation_overdue');
-  const lowStockMeds = activeMeds.filter((m) => calculateMedicationStock(m).isLowStock);
-
-  // Upcoming appointment (exclude cancelled/declined/completed)
-  const upcomingAppointments = appointments.filter(
-    (a) => a.status !== 'cancelled' && a.status !== 'declined' && a.status !== 'completed'
+  // Upcoming appointments strictly relative to simulatedDate
+  const upcomingAppointments = useMemo(
+    () =>
+      appointments
+        .filter((a) => isAppointmentUpcoming(a, simulatedDate))
+        .sort((a, b) => {
+          const da = extractDateKey(a.date) || '';
+          const db = extractDateKey(b.date) || '';
+          return da.localeCompare(db);
+        }),
+    [appointments, simulatedDate]
   );
   const nextAppointment = upcomingAppointments[0] || null;
+  const appointmentInReminderWindow =
+    nextAppointment &&
+    isAppointmentWithinReminderWindow(nextAppointment, simulatedDate, APPOINTMENT_REMINDER_WINDOW_DAYS)
+      ? nextAppointment
+      : null;
 
-  const hasAlerts =
-    pendingConfirmTasks.length > 0 ||
-    disputedTasks.length > 0 ||
-    overdueConfirmTasks.length > 0 ||
-    missedDoses.length > 0 ||
-    lowStockMeds.length > 0 ||
-    Boolean(nextAppointment);
+  // Care verification tasks evaluated against simulatedNowMs
+  const verificationItems = useMemo(
+    () =>
+      careTasks.map((task) => ({
+        task,
+        meta: getCareVerificationMeta(task, simulatedNowMs)
+      })),
+    [careTasks, simulatedNowMs]
+  );
 
-  // Dose logging preserving duplicate prevention & stock update
-  const handleTakeDose = (med: PrescriptionMedication) => {
-    if (doseRecordedRecently[med.id]) {
+  const criticalVerifications = verificationItems.filter(
+    ({ meta }) =>
+      meta.state === 'Disputed' ||
+      meta.state === 'Escalated for Review' ||
+      meta.state === 'Expired' ||
+      meta.state === 'Confirmation Window Active' ||
+      meta.state === 'Awaiting Confirmation'
+  ).filter(({ task }) => task.status !== 'assigned');
+
+  const hasClinicalWarning = Boolean(latestVital?.isConcerning);
+  const lowStockMeds = activeMeds.filter((m) => calculateMedicationStock(m).isLowStock);
+  const unreadRoutineNotifications = notifications.filter(
+    (n) => !n.isRead && n.type !== 'dispute_alert' && n.type !== 'emergency_sos'
+  );
+
+  const criticalCount =
+    criticalVerifications.length + (hasClinicalWarning ? 1 : 0) + (missedDoses.length > 0 ? 1 : 0);
+  const reminderCount =
+    lowStockMeds.length +
+    (appointmentInReminderWindow ? 1 : 0) +
+    (unreadRoutineNotifications.length > 0 ? 1 : 0);
+  const showActionCenter = criticalCount > 0 || reminderCount > 0;
+
+  // Dose logging with duplicate prevention & stock tracking
+  const handleTakeDose = (med: PrescriptionMedication, scheduledTime: string) => {
+    const alreadyLogged = marItemsToday.some(
+      (item) =>
+        item.medicationId === med.id &&
+        item.scheduledTime.slice(0, 5) === scheduledTime.slice(0, 5) &&
+        item.status === 'administered'
+    );
+    if (alreadyLogged || doseRecordedRecently[med.id]) {
       setDoseFeedbackToast(
-        `Dose for ${med.name} was already recorded at ${doseRecordedRecently[med.id]} to prevent duplicates.`
+        `Dose for ${med.name} was already logged to prevent duplicate entries.`
       );
       window.setTimeout(() => setDoseFeedbackToast(null), 3500);
       return;
@@ -323,7 +406,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
     if (result) {
       setDoseRecordedRecently((prev) => ({ ...prev, [med.id]: simulatedTime }));
       setDoseFeedbackToast(
-        `Recorded ${result.medName} at ${simulatedTime}. ${result.remainingStock} ${result.unitLabel} remaining (~${result.daysRemaining} days).`
+        `Recorded ${result.medName} at ${formatClinicalTime(simulatedTime)}. ${result.remainingStock} ${result.unitLabel} left (~${result.daysRemaining} days).`
       );
       window.setTimeout(() => {
         setDoseRecordedRecently((prev) => {
@@ -368,8 +451,8 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
   const visibleDoses = showAllDoses ? timelineDoses : timelineDoses.slice(0, 4);
 
   const recoveryLabel =
-    recoveryDay !== null
-      ? `Day ${recoveryDay} Post-Op`
+    recoveryDay !== null && recoveryDay >= 0
+      ? `Day ${recoveryDay} Recovery`
       : patient.admissionStatus === 'post_discharge'
       ? 'Post-Discharge'
       : patient.admissionStatus === 'admitted'
@@ -377,18 +460,19 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
       : 'Active Care';
 
   const statusText =
-    latestVital?.woundHealingStatus === 'clean_dry' || latestVital?.woundHealingStatus === 'healing_well'
+    latestVital?.woundHealingStatus === 'clean_dry' ||
+    latestVital?.woundHealingStatus === 'healing_well'
       ? 'Healing Well'
       : patient.admissionStatus === 'post_discharge'
       ? 'Recovering at Home'
       : 'Monitored Care';
 
-  // Treatment site derived strictly from real post-op recovery record
-  const treatmentSite = postOpRecord?.associatedStructureId === 'gallbladder'
-    ? 'Gallbladder Fossa'
-    : postOpRecord?.operativeSiteDescription
-    ? postOpRecord.operativeSiteDescription.split('(')[0].trim()
-    : null;
+  const treatmentSite =
+    postOpRecord?.associatedStructureId === 'gallbladder'
+      ? 'Gallbladder Fossa'
+      : postOpRecord?.operativeSiteDescription
+      ? postOpRecord.operativeSiteDescription.split('(')[0].trim()
+      : null;
 
   const painHistory = sortedVitals.map((v) => v.painLevel);
   const spo2History = sortedVitals.map((v) => v.oxygenSaturation);
@@ -416,15 +500,15 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
   ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-8">
+    <div className="max-w-6xl mx-auto space-y-5 pb-8 overflow-x-clip">
       {/* Feedback Toast */}
       {doseFeedbackToast && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#E7F2EE] border border-[#D5E8DF] text-[#1D1D1F] text-sm font-medium flex items-center justify-between gap-3"
+          className="px-4 py-3 rounded-2xl bg-[#E7F2EE] border border-[#D5E8DF] text-[#1D1D1F] text-sm font-medium flex items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-[#287C73] shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="w-4.5 h-4.5 text-[#287C73] shrink-0" />
             <span>{doseFeedbackToast}</span>
           </div>
           <button
@@ -437,12 +521,13 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
         </div>
       )}
 
-      {/* 1. Personalized Welcome Section */}
-      <section className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-sm font-medium text-[#626B73]">
-              {formattedToday} · <span className="text-[#287C73] font-semibold">{recoveryLabel}</span>
+      {/* 1. Compact Welcome Section (Single Clinical Date Source) */}
+      <section className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-[#626B73] tabular-nums">
+              {formattedClinicalDate} · {formatClinicalTime(simulatedTime)} ·{' '}
+              <span className="text-[#287C73] font-semibold">{recoveryLabel}</span>
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
               {greeting}, {firstName}
@@ -464,7 +549,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             <button
               type="button"
               onClick={() => onNavigateToTab('health_progress')}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               <Activity className="w-4 h-4" />
               <span>Log Daily Progress</span>
@@ -473,7 +558,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             <button
               type="button"
               onClick={() => onNavigateToTab('doctor_contact')}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E7F2EE] border border-[#E2E8ED] text-[#1D1D1F] text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-white hover:bg-[#E7F2EE] border border-[#E2E8ED] text-[#1D1D1F] text-sm font-semibold transition-colors cursor-pointer"
             >
               <MessageSquare className="w-4 h-4 text-[#287C73]" />
               <span>Contact Care Team</span>
@@ -481,9 +566,9 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
           </div>
         </div>
 
-        {/* Expandable Care Details (Hospital, MRN, Procedure, Surgeon, Dates) */}
+        {/* Expandable Care Details */}
         {showCareDetails && (
-          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
             <div>
               <span className="block text-xs text-[#626B73]">Hospital</span>
               <span className="font-medium text-[#1D1D1F]">{patient.hospital}</span>
@@ -504,199 +589,257 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             </div>
             <div>
               <span className="block text-xs text-[#626B73]">Admission Date</span>
-              <span className="font-medium text-[#1D1D1F] tabular-nums">{patient.admissionDate || 'Not recorded'}</span>
+              <span className="font-medium text-[#1D1D1F] tabular-nums">
+                {patient.admissionDate ? formatShortClinicalDate(patient.admissionDate) : 'Not recorded'}
+              </span>
             </div>
             <div>
               <span className="block text-xs text-[#626B73]">Discharge Date</span>
-              <span className="font-medium text-[#1D1D1F] tabular-nums">{patient.dischargeDate || 'Not discharged'}</span>
+              <span className="font-medium text-[#1D1D1F] tabular-nums">
+                {patient.dischargeDate ? formatShortClinicalDate(patient.dischargeDate) : 'Not discharged'}
+              </span>
             </div>
           </div>
         )}
       </section>
 
-      {/* 2. Prioritized Action Center (Conditional — only shown when real alerts exist) */}
-      {hasAlerts && (
-        <section aria-label="Action needed" className="space-y-2.5">
-          {disputedTasks.map((task) => (
-            <div
-              key={task.id}
-              className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-rose-950">
-                    Disputed Care Task: {task.title}
-                  </p>
-                  <p className="text-sm text-rose-800">
-                    Flagged for clinical review by your doctor and nursing team.
-                  </p>
-                </div>
+      {/* 2. Compact Intelligent Action Center */}
+      {showActionCenter && (
+        <section
+          aria-label="Action Center"
+          className="bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden"
+        >
+          {/* CRITICAL ATTENTION (Directly Visible, Compact Rows) */}
+          {criticalCount > 0 && (
+            <div className="divide-y divide-[#E2E8ED]">
+              <div className="px-4 sm:px-5 py-2.5 bg-[#F5F5F7]/70 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#1D1D1F]">
+                  Critical Attention
+                </span>
+                <span className="text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md tabular-nums">
+                  {criticalCount}
+                </span>
               </div>
+
+              {hasClinicalWarning && latestVital && (
+                <div className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-rose-50/40">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#1D1D1F]">
+                        Clinical reading flagged for review
+                      </p>
+                      <p className="text-xs text-[#626B73]">
+                        {latestVital.concerningReason || 'Please review your latest recovery vitals with your care team.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToTab('health_progress')}
+                    className="inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    View Vitals
+                  </button>
+                </div>
+              )}
+
+              {missedDoses.length > 0 && (
+                <div className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-rose-50/35">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#1D1D1F]">
+                        {missedDoses.length} missed dose{missedDoses.length > 1 ? 's' : ''} today ({missedDoses[0].med.name})
+                      </p>
+                      <p className="text-xs text-[#626B73]">
+                        Do not take an extra dose without checking with your care team.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToTab('medications')}
+                    className="inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-800 text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    Review Schedule
+                  </button>
+                </div>
+              )}
+
+              {criticalVerifications.map(({ task, meta }) => {
+                const isExpired = meta.isExpired;
+                const isDisputed = meta.state === 'Disputed' || meta.state === 'Escalated for Review';
+
+                return (
+                  <div
+                    key={task.id}
+                    className={`px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isExpired || isDisputed ? 'bg-rose-50/35' : 'bg-amber-50/40'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {isExpired ? (
+                        <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                      ) : isDisputed ? (
+                        <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                      ) : (
+                        <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      )}
+
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#1D1D1F]">{task.title}</span>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border tabular-nums ${
+                              isExpired || isDisputed
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-amber-50 text-amber-900 border-amber-200'
+                            }`}
+                          >
+                            {meta.badgeText}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#626B73]">
+                          {isExpired
+                            ? 'Original care record preserved. Request nursing review or submit a late note.'
+                            : isDisputed
+                            ? 'Flagged for clinical reconciliation. Original entry preserved in audit log.'
+                            : `Recorded by ${task.completedByStaffName || task.assignedToStaffName}.`}
+                        </p>
+                      </div>
+                    </div>
+
+                    {meta.canConfirm ? (
+                      <button
+                        type="button"
+                        onClick={() => setTaskToConfirm(task)}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Review & Confirm</span>
+                      </button>
+                    ) : isExpired ? (
+                      <button
+                        type="button"
+                        onClick={() => setTaskToConfirm(task)}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-800 text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        <span>Request Review</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToTab('care_confirmations')}
+                        className="inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-xl bg-white border border-[#E2E8ED] hover:bg-[#F5F5F7] text-[#1D1D1F] text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        View Status
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* REMINDERS (Compact Expandable Section with Count) */}
+          {reminderCount > 0 && (
+            <div className={criticalCount > 0 ? 'border-t border-[#E2E8ED]' : ''}>
               <button
                 type="button"
-                onClick={() => onNavigateToTab('care_confirmations')}
-                className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium shrink-0 cursor-pointer"
+                onClick={() => setShowReminders((prev) => !prev)}
+                aria-expanded={showReminders}
+                className="w-full px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F5F5F7]/70 transition-colors cursor-pointer"
               >
-                View Status
+                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#626B73]">
+                  <Bell className="w-3.5 h-3.5 text-[#287C73]" />
+                  <span>Reminders</span>
+                  <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-[#E7F2EE] text-[#287C73] text-[11px] font-semibold tabular-nums">
+                    {reminderCount}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#287C73]">
+                  <span>{showReminders ? 'Hide' : 'Show'}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showReminders ? 'rotate-180' : ''}`}
+                  />
+                </span>
               </button>
-            </div>
-          ))}
 
-          {pendingConfirmTasks.map((task) => {
-            const countdown = formatRemainingWindow(task.confirmationDeadline, nowMs);
-            return (
-              <div
-                key={task.id}
-                className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-[#1D1D1F]">
-                        Confirm Care Activity: {task.title}
-                      </p>
-                      <span className="text-xs font-semibold text-amber-900 bg-white/80 border border-amber-200 px-2 py-0.5 rounded-md tabular-nums">
-                        {countdown.label}
+              {showReminders && (
+                <div className="divide-y divide-[#E2E8ED] border-t border-[#E2E8ED]">
+                  {lowStockMeds.map((med) => {
+                    const stock = calculateMedicationStock(med);
+                    return (
+                      <button
+                        key={med.id}
+                        type="button"
+                        onClick={() => onNavigateToTab('medications')}
+                        className="w-full text-left px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F5F7]/60 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Package className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span className="text-sm text-[#1D1D1F] truncate">
+                            Refill soon: <strong>{med.name}</strong> ({stock.currentStock} {med.unitLabel}, ~{stock.daysRemaining} days left)
+                          </span>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#626B73] shrink-0" />
+                      </button>
+                    );
+                  })}
+
+                  {appointmentInReminderWindow && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateToTab('appointments')}
+                      className="w-full text-left px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F5F5F7]/60 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Calendar className="w-4 h-4 text-[#287C73] shrink-0" />
+                        <span className="text-sm text-[#1D1D1F] truncate">
+                          Approaching visit in {daysBetweenDateKeys(simulatedDate, extractDateKey(appointmentInReminderWindow.date) || simulatedDate)} days — {formatShortClinicalDate(appointmentInReminderWindow.date)} at {appointmentInReminderWindow.time}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#626B73] shrink-0" />
+                    </button>
+                  )}
+
+                  {unreadRoutineNotifications.length > 0 && (
+                    <div className="px-4 sm:px-5 py-2.5 flex items-center gap-2.5 text-sm text-[#626B73]">
+                      <Bell className="w-4 h-4 text-[#287C73] shrink-0" />
+                      <span>
+                        {unreadRoutineNotifications.length} unread notification{unreadRoutineNotifications.length > 1 ? 's' : ''} in your bell menu.
                       </span>
                     </div>
-                    <p className="text-sm text-[#626B73]">
-                      Recorded by {task.completedByStaffName || task.assignedToStaffName}. Please verify if this occurred.
-                    </p>
-                  </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setTaskToConfirm(task)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold shrink-0 cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Review & Confirm</span>
-                </button>
-              </div>
-            );
-          })}
-
-          {overdueConfirmTasks.map((task) => (
-            <div
-              key={task.id}
-              className="rounded-2xl bg-amber-50/70 border border-amber-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold text-[#1D1D1F]">
-                    {getShortEventLabel(task)}: 4-Hour Confirmation Window Expired
-                  </p>
-                  <p className="text-sm text-[#626B73]">
-                    “{task.title}” was flagged for nurse follow-up review.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateToTab('care_confirmations')}
-                className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-xl bg-white border border-amber-200 hover:bg-amber-100 text-amber-900 text-sm font-medium shrink-0 cursor-pointer"
-              >
-                Open Confirmations
-              </button>
-            </div>
-          ))}
-
-          {(missedDoses.length > 0 || lowStockMeds.length > 0 || nextAppointment) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {missedDoses.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToTab('medications')}
-                  className="text-left rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between gap-3 hover:bg-rose-100/70 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <AlertCircle className="w-4.5 h-4.5 text-rose-700 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-rose-950 truncate">
-                        {missedDoses.length} missed dose{missedDoses.length > 1 ? 's' : ''} today
-                      </p>
-                      <p className="text-xs text-rose-800 truncate">
-                        {missedDoses[0].med.name} ({missedDoses[0].time})
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-rose-700 shrink-0" />
-                </button>
-              )}
-
-              {lowStockMeds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToTab('medications')}
-                  className="text-left rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between gap-3 hover:bg-amber-100/70 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Package className="w-4.5 h-4.5 text-amber-700 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#1D1D1F] truncate">
-                        Low stock: {lowStockMeds[0].name}
-                      </p>
-                      <p className="text-xs text-amber-900 tabular-nums truncate">
-                        ~{calculateMedicationStock(lowStockMeds[0]).daysRemaining} days remaining
-                        {lowStockMeds.length > 1 ? ` · +${lowStockMeds.length - 1} more` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-amber-700 shrink-0" />
-                </button>
-              )}
-
-              {nextAppointment && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToTab('appointments')}
-                  className="text-left rounded-2xl bg-[#E7F2EE]/75 border border-[#D5E8DF] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#E7F2EE] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Calendar className="w-4.5 h-4.5 text-[#287C73] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#1D1D1F] truncate">
-                        Upcoming visit: {nextAppointment.date}
-                      </p>
-                      <p className="text-xs text-[#626B73] tabular-nums truncate">
-                        {nextAppointment.time} · {nextAppointment.doctorName}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-[#287C73] shrink-0" />
-                </button>
               )}
             </div>
           )}
         </section>
       )}
 
-      {/* 3. Four Compact Health Summary Cards */}
-      <section aria-label="Health summary" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 3. Four Equal-Height Health Summary Cards (Full Names Wrap Naturally, Zero Arbitrary %) */}
+      <section aria-label="Health summary" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         {/* Recovery Status */}
         <button
           type="button"
           onClick={() => onNavigateToTab('health_progress')}
-          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[140px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+          className="h-full text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[144px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="flex items-center justify-between w-full">
+          <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-[#626B73]">Recovery Status</span>
-            <Activity className="w-4 h-4 text-[#287C73]" />
+            <Activity className="w-4 h-4 text-[#287C73] shrink-0" />
           </div>
-          <div className="space-y-1.5">
-            <p className="text-xl font-bold text-[#1D1D1F] tabular-nums">{recoveryLabel}</p>
-            <p className="text-xs text-[#626B73]">{statusText}</p>
-            {recoveryDay !== null && (
-              <div className="w-full h-1.5 rounded-full bg-[#E7F2EE] overflow-hidden pt-0">
-                <div
-                  className="h-full rounded-full bg-[#287C73]"
-                  style={{ width: `${Math.min(100, Math.round((recoveryDay / 14) * 100))}%` }}
-                />
-              </div>
-            )}
+          <div className="space-y-1">
+            <p className="text-xl font-bold text-[#1D1D1F] tabular-nums leading-snug">
+              {recoveryLabel}
+            </p>
+            <p className="text-xs text-[#626B73] leading-relaxed">
+              {statusText}
+              {latestVital ? ` · ${latestVital.mobilityStatus.replace('_', ' ')}` : ''}
+            </p>
           </div>
         </button>
 
@@ -704,11 +847,11 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
         <button
           type="button"
           onClick={() => onNavigateToTab('medications')}
-          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[140px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+          className="h-full text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[144px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="flex items-center justify-between w-full">
+          <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-[#626B73]">Medication Adherence</span>
-            <Pill className="w-4 h-4 text-[#287C73]" />
+            <Pill className="w-4 h-4 text-[#287C73] shrink-0" />
           </div>
           <div className="flex items-center justify-between gap-3 w-full">
             <div className="space-y-0.5">
@@ -717,99 +860,111 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
               </p>
               <p className="text-xs text-[#626B73] tabular-nums">
                 {totalScheduledToday > 0
-                  ? `${completedTodayCount} of ${totalScheduledToday} doses today`
-                  : 'No doses scheduled'}
+                  ? `${completedTodayCount} of ${totalScheduledToday} today`
+                  : 'No doses today'}
               </p>
             </div>
             {totalScheduledToday > 0 && <AdherenceRing percent={adherencePercent} />}
           </div>
         </button>
 
-        {/* Next Medication */}
+        {/* Next Medication — NO truncation so complete names wrap naturally */}
         <button
           type="button"
           onClick={() => onNavigateToTab('medications')}
-          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[140px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+          className="h-full text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[144px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="flex items-center justify-between w-full">
+          <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-[#626B73]">Next Medication</span>
-            <Clock className="w-4 h-4 text-[#287C73]" />
+            <Clock className="w-4 h-4 text-[#287C73] shrink-0" />
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             {nextDose ? (
               <>
-                <p className="text-lg font-bold text-[#1D1D1F] line-clamp-1">
+                <p className="text-base font-bold text-[#1D1D1F] leading-snug break-words">
                   {nextDose.med.name}
                 </p>
-                <p className="text-xs text-[#626B73] tabular-nums">
-                  {nextDose.time} · {nextDose.med.dosage}
+                <p className="text-xs text-[#626B73] tabular-nums leading-relaxed">
+                  {formatClinicalTime(nextDose.time)} · {nextDose.med.dosage}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-lg font-bold text-[#1D1D1F]">All caught up</p>
+                <p className="text-base font-bold text-[#1D1D1F]">All caught up</p>
                 <p className="text-xs text-[#626B73]">
-                  {totalScheduledToday > 0 ? 'No more doses left today' : 'No active prescriptions'}
+                  {totalScheduledToday > 0 ? 'No remaining doses today' : 'No active prescriptions'}
                 </p>
               </>
             )}
           </div>
         </button>
 
-        {/* Next Appointment */}
+        {/* Next Appointment — Concise date/time + doctor name only */}
         <button
           type="button"
           onClick={() => onNavigateToTab('appointments')}
-          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[140px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+          className="h-full text-left bg-white rounded-[20px] border border-[#E2E8ED] p-5 hover:border-[#287C73]/50 transition-colors flex flex-col justify-between gap-3 min-h-[144px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="flex items-center justify-between w-full">
+          <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-[#626B73]">Next Appointment</span>
-            <Calendar className="w-4 h-4 text-[#287C73]" />
+            <Calendar className="w-4 h-4 text-[#287C73] shrink-0" />
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             {nextAppointment ? (
               <>
-                <p className="text-lg font-bold text-[#1D1D1F] line-clamp-1">
-                  {nextAppointment.doctorName}
+                <p className="text-base font-bold text-[#1D1D1F] leading-snug">
+                  {formatShortClinicalDate(nextAppointment.date)}
                 </p>
-                <p className="text-xs text-[#626B73] tabular-nums line-clamp-1">
-                  {nextAppointment.date} · {nextAppointment.time}
+                <p className="text-xs text-[#626B73] tabular-nums leading-relaxed">
+                  {nextAppointment.time} · {nextAppointment.doctorName}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-lg font-bold text-[#1D1D1F]">None scheduled</p>
-                <p className="text-xs text-[#626B73]">Book a follow-up visit</p>
+                <p className="text-base font-bold text-[#1D1D1F]">None scheduled</p>
+                <p className="text-xs text-[#626B73]">No upcoming appointments scheduled.</p>
               </>
             )}
           </div>
         </button>
       </section>
 
-      {/* 4. Today's Care Section (60% Medication Timeline / 40% Appointments + Care Team) */}
+      {/* 4. Today's Care Section (60% Medication Timeline / 40% Detailed Appointment + Care Team) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left (~60%): Today's Medication Schedule */}
         <div className="lg:col-span-7 bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-1.5">
               <h2 className="text-lg font-semibold text-[#1D1D1F]">Today’s Medication Schedule</h2>
-              <p className="text-sm text-[#626B73] tabular-nums">
-                Clock: {simulatedTime} · {completedTodayCount} of {totalScheduledToday} doses logged
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#626B73] tabular-nums">
+                <span>{formatShortClinicalDate(simulatedDate)} · {formatClinicalTime(simulatedTime)}</span>
+                <span className="text-[#287C73] font-semibold">
+                  {completedTodayCount} of {totalScheduledToday} doses logged
+                </span>
+              </div>
+              {totalScheduledToday > 0 && (
+                <div className="w-48 h-1.5 rounded-full bg-[#E7F2EE] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#287C73] transition-all duration-300"
+                    style={{ width: `${adherencePercent}%` }}
+                  />
+                </div>
+              )}
             </div>
+
             <button
               type="button"
               onClick={() => onNavigateToTab('medications')}
               className="text-sm font-medium text-[#287C73] hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
             >
-              <span>View Complete Schedule</span>
+              <span>Complete Schedule</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
           {timelineDoses.length === 0 ? (
             <div className="py-8 text-center text-sm text-[#626B73] border-t border-[#E2E8ED]">
-              No active medication doses scheduled today.
+              No active medication doses scheduled for {formatShortClinicalDate(simulatedDate)}.
             </div>
           ) : (
             <div className="divide-y divide-[#E2E8ED] border-t border-[#E2E8ED]">
@@ -822,57 +977,63 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
                 return (
                   <div
                     key={dose.key}
-                    className={`py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       isNextHighlight ? 'bg-[#E7F2EE]/35 -mx-3 px-3 rounded-xl' : ''
                     }`}
                   >
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-14 shrink-0 pt-0.5">
-                        <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
-                          {dose.time}
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-[72px] shrink-0 pt-0.5">
+                        <span className="text-sm font-semibold text-[#1D1D1F] tabular-nums whitespace-nowrap">
+                          {formatClinicalTime(dose.time)}
                         </span>
                       </div>
 
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-0.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedMedForDetail(dose.med)}
-                            className="text-[15px] font-semibold text-[#1D1D1F] hover:text-[#287C73] text-left cursor-pointer"
+                            className="text-[15px] font-semibold text-[#1D1D1F] hover:text-[#287C73] text-left leading-snug break-words cursor-pointer"
                           >
                             {dose.med.name}
                           </button>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${statusMeta.badgeClass}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${statusMeta.badgeClass}`}
                           >
-                            <StatusIcon className="w-3.5 h-3.5" />
+                            <StatusIcon className="w-3 h-3" />
                             <span>{statusMeta.label}</span>
                           </span>
                         </div>
                         <p className="text-sm text-[#626B73]">
-                          {dose.med.dosage} · {dose.med.foodInteraction}
+                          <span className="font-medium text-[#1D1D1F]/85">{dose.med.dosage}</span> ·{' '}
+                          {dose.med.foodInteraction}
                         </p>
+                        {dose.status === 'missed' && (
+                          <p className="text-xs text-rose-800">
+                            Check with your care team before taking an extra dose.
+                          </p>
+                        )}
                         {stock.isLowStock && (
                           <p className="text-xs font-medium text-amber-800 tabular-nums">
-                            Low stock: {stock.currentStock} {dose.med.unitLabel} left (~{stock.daysRemaining} days)
+                            Low stock: {stock.currentStock} {dose.med.unitLabel} left (~{stock.daysRemaining}d)
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pl-[70px] sm:pl-0 shrink-0">
+                    <div className="flex items-center gap-1.5 pl-[84px] sm:pl-0 shrink-0">
                       {dose.status !== 'taken' ? (
                         <button
                           type="button"
-                          onClick={() => handleTakeDose(dose.med)}
-                          className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold transition-colors cursor-pointer"
+                          onClick={() => handleTakeDose(dose.med, dose.time)}
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          <Check className="w-4 h-4" />
+                          <Check className="w-3.5 h-3.5" />
                           <span>Log Dose</span>
                         </button>
                       ) : (
-                        <span className="text-xs font-medium text-[#287C73] tabular-nums pr-1">
-                          {dose.administeredTime ? `Logged ${dose.administeredTime}` : 'Completed'}
+                        <span className="text-xs font-medium text-[#287C73] tabular-nums pr-1 whitespace-nowrap">
+                          {dose.loggedLabel || 'Taken'}
                         </span>
                       )}
                       <button
@@ -901,31 +1062,28 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
           )}
 
           {timelineDoses.length > 4 && (
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowAllDoses((prev) => !prev)}
-                className="text-sm font-medium text-[#287C73] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>
-                  {showAllDoses
-                    ? 'Show fewer doses'
-                    : `Show all ${timelineDoses.length} scheduled doses`}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform ${showAllDoses ? 'rotate-180' : ''}`}
-                />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllDoses((prev) => !prev)}
+              className="text-sm font-medium text-[#287C73] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>
+                {showAllDoses
+                  ? 'Show fewer doses'
+                  : `Show all ${timelineDoses.length} doses today`}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform ${showAllDoses ? 'rotate-180' : ''}`}
+              />
+            </button>
           )}
         </div>
 
-        {/* Right (~40%): Upcoming Appointment + Compact Care Team */}
+        {/* Right (~40%): Detailed Upcoming Appointment + Compact Care Team */}
         <div className="lg:col-span-5 space-y-5">
-          {/* Upcoming Appointment */}
-          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 space-y-4">
+          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-[#1D1D1F]">Upcoming Appointment</h2>
+              <h2 className="text-lg font-semibold text-[#1D1D1F]">Appointment Details</h2>
               {nextAppointment && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#E7F2EE] text-[#287C73] text-xs font-medium capitalize">
                   {nextAppointment.status.replace('_', ' ')}
@@ -935,58 +1093,53 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
 
             {nextAppointment ? (
               <div className="space-y-3">
-                <div>
+                <div className="space-y-0.5">
                   <p className="text-base font-semibold text-[#1D1D1F]">
                     {nextAppointment.doctorName}
                   </p>
                   <p className="text-sm text-[#626B73]">{nextAppointment.doctorSpecialty}</p>
                 </div>
 
-                <div className="space-y-2 text-sm text-[#1D1D1F]">
-                  <div className="flex items-center gap-2.5 tabular-nums">
-                    <Calendar className="w-4 h-4 text-[#287C73] shrink-0" />
-                    <span>
-                      {nextAppointment.date} · {nextAppointment.time}
-                    </span>
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex items-center gap-2.5 text-[#1D1D1F]">
+                    <ClipboardCheck className="w-4 h-4 text-[#287C73] shrink-0" />
+                    <span>{formatAppointmentType(nextAppointment.type)}</span>
                   </div>
-                  <div className="flex items-start gap-2.5">
-                    <MapPin className="w-4 h-4 text-[#626B73] shrink-0 mt-0.5" />
-                    <span className="text-[#626B73]">{nextAppointment.hospital}</span>
+                  <div className="flex items-start gap-2.5 text-[#626B73]">
+                    <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{nextAppointment.hospital}</span>
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => onNavigateToTab('appointments')}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] w-full px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] w-full px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <span>View Details</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="space-y-3 py-2">
-                <p className="text-sm text-[#626B73]">
-                  No upcoming appointments scheduled right now.
-                </p>
+              <div className="space-y-3 py-1">
+                <p className="text-sm text-[#626B73]">No upcoming appointments scheduled.</p>
                 <button
                   type="button"
                   onClick={() => onNavigateToTab('appointments')}
-                  className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-sm font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  Schedule Follow-up
+                  View Appointments
                 </button>
               </div>
             )}
           </div>
 
-          {/* Compact Care Team */}
-          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 space-y-4">
-            <h2 className="text-lg font-semibold text-[#1D1D1F]">Your Care Team</h2>
+          <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 space-y-3.5">
+            <h2 className="text-lg font-semibold text-[#1D1D1F]">Care Team</h2>
 
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#287C73] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#287C73] text-white text-xs font-semibold flex items-center justify-center shrink-0">
                   {getInitials(primaryDoctor?.name || patient.primaryDoctorName)}
                 </div>
                 <div className="min-w-0">
@@ -1001,7 +1154,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
 
               {(assignedNurse || patient.assignedNurseName) && (
                 <div className="flex items-center gap-3 pt-3 border-t border-[#E2E8ED]">
-                  <div className="w-10 h-10 rounded-xl bg-[#E7F2EE] text-[#287C73] text-xs font-semibold flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#E7F2EE] text-[#287C73] text-xs font-semibold flex items-center justify-center shrink-0">
                     {getInitials(assignedNurse?.name || patient.assignedNurseName)}
                   </div>
                   <div className="min-w-0">
@@ -1009,7 +1162,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
                       {assignedNurse?.name || patient.assignedNurseName}
                     </p>
                     <p className="text-xs text-[#626B73] truncate">
-                      {assignedNurse?.designation || 'Assigned Care Nurse'}
+                      {assignedNurse?.designation || 'Assigned Nurse'}
                     </p>
                   </div>
                 </div>
@@ -1019,7 +1172,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             <button
               type="button"
               onClick={() => onNavigateToTab('doctor_contact')}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] w-full px-4 py-2 rounded-xl border border-[#E2E8ED] hover:bg-[#E7F2EE] text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] w-full px-4 py-2 rounded-xl border border-[#E2E8ED] hover:bg-[#E7F2EE] text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
             >
               <Stethoscope className="w-4 h-4" />
               <span>Contact Care Team</span>
@@ -1028,60 +1181,59 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
         </div>
       </section>
 
-      {/* 5. Recovery & Health Insights (2-Column Desktop) */}
+      {/* 5. Recovery & Body Map Insights */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Recovery Progress */}
-        <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 flex flex-col justify-between gap-5">
+        <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-[#1D1D1F]">Recovery Progress</h2>
-                <p className="text-sm text-[#626B73]">
+                <p className="text-xs text-[#626B73] tabular-nums">
                   {latestVital
-                    ? `Latest reading · ${latestVital.dayLabel}`
+                    ? `${latestVital.dayLabel} · ${formatShortClinicalDate(latestVital.date)}`
                     : 'No clinical vitals recorded yet'}
                 </p>
               </div>
               <Activity className="w-5 h-5 text-[#287C73] shrink-0" />
             </div>
 
-            <div className="grid grid-cols-2 gap-4 pt-1">
-              <div className="space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
                 <span className="text-xs text-[#626B73]">Pain Score</span>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-end justify-between gap-2">
                   <span className="text-xl font-bold text-[#1D1D1F] tabular-nums">
                     {latestVital ? `${latestVital.painLevel}/10` : 'Not recorded'}
                   </span>
                   {painHistory.length >= 2 && (
-                    <MiniTrendChart values={painHistory} label="Pain score" />
+                    <TrendSparkline values={painHistory} unit="/10" label="Pain score" />
                   )}
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <span className="text-xs text-[#626B73]">Oxygen (SpO2)</span>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-end justify-between gap-2">
                   <span className="text-xl font-bold text-[#1D1D1F] tabular-nums">
                     {latestVital ? `${latestVital.oxygenSaturation}%` : 'Not recorded'}
                   </span>
                   {spo2History.length >= 2 && (
-                    <MiniTrendChart values={spo2History} label="Oxygen saturation" />
+                    <TrendSparkline values={spo2History} unit="%" label="Oxygen saturation" />
                   )}
                 </div>
               </div>
 
-              <div className="space-y-1 pt-2 border-t border-[#E2E8ED]">
+              <div className="space-y-0.5 pt-2.5 border-t border-[#E2E8ED]">
                 <span className="text-xs text-[#626B73]">Temperature</span>
-                <p className="text-base font-semibold text-[#1D1D1F] tabular-nums">
+                <p className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
                   {latestVital ? `${latestVital.temperature} °C` : 'Not recorded'}
                 </p>
               </div>
 
-              <div className="space-y-1 pt-2 border-t border-[#E2E8ED]">
-                <span className="text-xs text-[#626B73]">Heart Rate / BP</span>
-                <p className="text-base font-semibold text-[#1D1D1F] tabular-nums">
+              <div className="space-y-0.5 pt-2.5 border-t border-[#E2E8ED]">
+                <span className="text-xs text-[#626B73]">Heart Rate / Blood Pressure</span>
+                <p className="text-sm font-semibold text-[#1D1D1F] tabular-nums">
                   {latestVital
-                    ? `${latestVital.heartRate} bpm · ${latestVital.systolicBP}/${latestVital.diastolicBP}`
+                    ? `${latestVital.heartRate} bpm · ${latestVital.systolicBP}/${latestVital.diastolicBP} mmHg`
                     : 'Not recorded'}
                 </p>
               </div>
@@ -1092,45 +1244,42 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             <button
               type="button"
               onClick={() => onNavigateToTab('health_progress')}
-              className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               Log Daily Progress
             </button>
             <button
               type="button"
               onClick={() => onNavigateToTab('records')}
-              className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-medium transition-colors cursor-pointer"
             >
               View Full Recovery Report
             </button>
           </div>
         </div>
 
-        {/* My Body Map — Lightweight SVG Preview (no heavy WebGL on homepage) */}
-        <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 flex flex-col justify-between gap-5">
+        {/* My Body Map — Lightweight SVG Preview (3D WebGL lazy-loads only on Body Map tab) */}
+        <div className="bg-white rounded-[20px] border border-[#E2E8ED] p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-4">
-            <div className="space-y-3 min-w-0">
+            <div className="space-y-2.5 min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-semibold text-[#1D1D1F]">My Body Map</h2>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#E7F2EE] text-[#287C73]">
                   3D
                 </span>
               </div>
-
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 <span className="block text-xs text-[#626B73]">Relevant Treatment Site</span>
                 <p className="text-base font-semibold text-[#1D1D1F]">
                   {treatmentSite || 'General Recovery'}
                 </p>
               </div>
-
               <p className="text-sm text-[#626B73] leading-relaxed">
                 {postOpRecord
-                  ? `Explore the interactive 3D anatomy view for your ${postOpRecord.procedureName.toLowerCase()} recovery.`
-                  : 'Open the interactive 3D body map to explore organs, surgical context, and recovery notes.'}
+                  ? `Explore interactive anatomy for your ${postOpRecord.procedureName.toLowerCase()} recovery. Includes automatic fallback if WebGL is unavailable.`
+                  : 'Open the interactive 3D body map to explore organs and recovery notes.'}
               </p>
             </div>
-
             <BodyMapPreviewSvg highlightLabel={treatmentSite || undefined} />
           </div>
 
@@ -1138,7 +1287,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
             <button
               type="button"
               onClick={() => onNavigateToTab('body_map')}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] hover:text-[#287C73] text-sm font-semibold transition-colors cursor-pointer"
             >
               <Dna className="w-4 h-4 text-[#287C73]" />
               <span>Explore 3D Body Map</span>
@@ -1148,8 +1297,8 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
         </div>
       </section>
 
-      {/* 6. Compact Quick Access Section */}
-      <section aria-label="Quick access" className="space-y-3">
+      {/* 6. Compact Quick Access Shortcuts */}
+      <section aria-label="Quick access" className="space-y-2.5">
         <h2 className="text-sm font-semibold text-[#626B73] px-1">Quick Access</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {quickShortcuts.map((item) => {
@@ -1159,7 +1308,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className="bg-white rounded-2xl border border-[#E2E8ED] hover:border-[#287C73]/50 hover:bg-[#E7F2EE]/30 p-3.5 text-left flex flex-col gap-2.5 transition-colors cursor-pointer min-h-[84px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+                className="bg-white rounded-2xl border border-[#E2E8ED] hover:border-[#287C73]/50 hover:bg-[#E7F2EE]/30 p-3.5 text-left flex flex-col gap-2 transition-colors cursor-pointer min-h-[78px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
               >
                 <span className="w-8 h-8 rounded-lg bg-[#F5F5F7] text-[#287C73] flex items-center justify-center shrink-0">
                   <Icon className="w-4 h-4" />
@@ -1181,7 +1330,7 @@ export const PatientHome: React.FC<PatientHomeProps> = ({ onNavigateToTab }) => 
         defaultExpanded={guidelinesExpanded}
       />
 
-      {/* 8. Collapsible Thought of the Day (placed last below essential healthcare content) */}
+      {/* 8. Collapsible Thought of the Day */}
       <ThoughtOfTheDay patientName={firstName} />
 
       {/* Existing Modals Preserved */}

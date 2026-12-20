@@ -11,14 +11,16 @@ import {
 } from 'lucide-react';
 import { healthStore, calculateMedicationStock } from '../../services/healthStore';
 import { PrescriptionMedication } from '../../types';
+import { formatShortClinicalDate, isPrescriptionActiveOnDate } from '../../utils/clinicalDate';
 import { PrescriptionModal } from './PrescriptionModal';
 import { MedicationDetailModal } from './MedicationDetailModal';
 import { StockUpdateModal } from './StockUpdateModal';
 
 export const PatientPrescriptionsTab: React.FC = () => {
   const patient = healthStore.getSelectedPatient();
+  const simulatedDate = healthStore.getSimulatedDate();
   const allMeds = healthStore.getMedications(patient.id);
-  const activeMeds = allMeds.filter((m) => m.status === 'active');
+  const activeMeds = allMeds.filter((m) => isPrescriptionActiveOnDate(m, simulatedDate));
 
   const [filter, setFilter] = useState<'active' | 'all' | 'completed'>('active');
   const [rxModalMed, setRxModalMed] = useState<PrescriptionMedication | null>(null);
@@ -30,7 +32,7 @@ export const PatientPrescriptionsTab: React.FC = () => {
     filter === 'active'
       ? activeMeds
       : filter === 'completed'
-      ? allMeds.filter((m) => m.status !== 'active')
+      ? allMeds.filter((m) => !isPrescriptionActiveOnDate(m, simulatedDate))
       : allMeds;
 
   return (
@@ -110,6 +112,8 @@ export const PatientPrescriptionsTab: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {visibleMeds.map((med) => {
             const stock = calculateMedicationStock(med);
+            const isActiveToday = isPrescriptionActiveOnDate(med, simulatedDate);
+            const isExpiredDate = med.status === 'active' && !isActiveToday;
             return (
               <div
                 key={med.id}
@@ -124,17 +128,28 @@ export const PatientPrescriptionsTab: React.FC = () => {
                         </span>
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${
-                            med.status === 'active'
+                            isActiveToday
                               ? 'bg-[#E7F2EE] text-[#287C73] border-[#D5E8DF]'
+                              : isExpiredDate
+                              ? 'bg-amber-50 text-amber-900 border-amber-200'
                               : 'bg-[#F5F5F7] text-[#626B73] border-[#E2E8ED]'
                           }`}
                         >
-                          {med.status === 'active' ? 'Active' : med.status === 'completed' ? 'Completed' : 'Discontinued'}
+                          {isActiveToday
+                            ? 'Active'
+                            : isExpiredDate
+                            ? 'Expired'
+                            : med.status === 'completed'
+                            ? 'Completed'
+                            : 'Discontinued'}
                         </span>
                       </div>
                       <h2 className="text-lg font-semibold text-[#1D1D1F] leading-snug">
                         {med.name} <span className="font-normal text-[#626B73]">{med.dosage}</span>
                       </h2>
+                      <p className="text-xs text-[#626B73] tabular-nums">
+                        {formatShortClinicalDate(med.startDate)} – {formatShortClinicalDate(med.endDate)}
+                      </p>
                     </div>
 
                     <div className="w-10 h-10 rounded-xl bg-[#E7F2EE] text-[#287C73] flex items-center justify-center shrink-0">

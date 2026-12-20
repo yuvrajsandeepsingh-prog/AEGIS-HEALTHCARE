@@ -1,40 +1,67 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Users,
+  ShieldAlert,
+  CheckCircle2,
   Calendar,
   Clock,
-  CheckCircle2,
-  AlertTriangle,
-  AlertOctagon,
-  Users,
-  ClipboardList,
-  ChevronRight,
-  Eye,
+  ArrowRight,
   PlusCircle,
-  Building2,
-  Stethoscope,
-  Sparkles,
-  Info,
-  ShieldAlert,
-  ArrowRight
+  AlertTriangle,
+  MapPin,
+  X,
+  FileText,
+  History,
+  ExternalLink
 } from 'lucide-react';
-import { Patient, CareTask, Appointment } from '../../types';
+import { Appointment, CareTask, Patient, UserProfile } from '../../types';
 import { healthStore } from '../../services/healthStore';
-import { getPatientConditionOverview } from './PatientConditionOverview';
-import { getShortEventLabel, getCareEventLabel } from '../../utils/careFormatters';
-import { motion } from 'motion/react';
 import {
-  AnimatedCounter,
-  AnimatedEcgLine,
-  MagneticButton,
-  SpotlightCard
-} from '../common/MotionPrimitives';
+  extractDateKey,
+  formatClinicalDate,
+  formatClinicalTime,
+  formatShortClinicalDate,
+  getCareVerificationMeta,
+  parseTimeToMinutes
+} from '../../utils/clinicalDate';
+
+export type DirectFocusTarget = {
+  type: 'task' | 'report' | 'medication' | 'appointment';
+  id: string;
+};
 
 interface DoctorDailyWorkspaceProps {
-  doctor: any;
+  doctor: UserProfile;
   patients: Patient[];
-  onSelectPatient: (patientId: string, tab?: string) => void;
+  onSelectPatient: (patientId: string, tab?: string, focus?: DirectFocusTarget) => void;
   onNavigateToTab: (route: string) => void;
-  onOpenAssignTaskModal: () => void;
+  onOpenAssignTaskModal: (patient?: Patient) => void;
+}
+
+type DayKey = 'yesterday' | 'today' | 'tomorrow';
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const base = new Date(`${dateKey}T12:00:00Z`);
+  if (Number.isNaN(base.getTime())) return dateKey;
+  base.setUTCDate(base.getUTCDate() + deltaDays);
+  return base.toISOString().slice(0, 10);
+}
+
+function getGreeting(simulatedTime: string): string {
+  const mins = parseTimeToMinutes(simulatedTime);
+  const hour = Math.floor(mins / 60);
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
 }
 
 export const DoctorDailyWorkspace: React.FC<DoctorDailyWorkspaceProps> = ({
@@ -44,579 +71,858 @@ export const DoctorDailyWorkspace: React.FC<DoctorDailyWorkspaceProps> = ({
   onNavigateToTab,
   onOpenAssignTaskModal
 }) => {
-  // Planner active date view state: 'yesterday' | 'today' | 'tomorrow'
-  const [plannerDay, setPlannerDay] = useState<'yesterday' | 'today' | 'tomorrow'>('today');
+  // Single consistent simulated clinical clock source (fixes old hardcoded 2026-10-26)
+  const simulatedDate = healthStore.getSimulatedDate();
+  const simulatedTime = healthStore.getSimulatedTime();
+  const simulatedNowMs = healthStore.getSimulatedNow().getTime();
+  const currentMinutes = parseTimeToMinutes(simulatedTime);
 
-  // Compute dates relative to current environment date (2026-10-26)
-  const todayDateObj = new Date('2026-10-26T12:00:00Z');
+  const doctorProfile = healthStore.getDoctorById(doctor.id);
+  const doctorAppointments = healthStore.getDoctorAppointments(doctor.id);
 
-  const yesterdayDateObj = new Date(todayDateObj);
-  yesterdayDateObj.setDate(yesterdayDateObj.getDate() - 1);
+  // Schedule state (preserved across filter changes)
+  const [selectedDay, setSelectedDay] = useState<DayKey>('today');
+  const [scheduleStatusFilter, setScheduleStatusFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
+  const [drawerAppointment, setDrawerAppointment] = useState<Appointment | null>(null);
 
-  const tomorrowDateObj = new Date(todayDateObj);
-  tomorrowDateObj.setDate(tomorrowDateObj.getDate() + 1);
-
-  const formatDateLabel = (d: Date) => {
-    return d.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
-  const todayStr = '2026-10-26';
-  const yesterdayStr = '2026-10-25';
-  const tomorrowStr = '2026-10-27';
-
-  // Gather all care tasks across doctor's assigned patients
-  const allTasks = patients.flatMap((p) => healthStore.getCareTasks(p.id));
-  const allAppointments = patients.flatMap((p) => healthStore.getAppointments(p.id));
-
-  // Calculated Real Work Summary Metrics
-  const countAssignedPatients = patients.length; // 5
-  const countTasksDueToday = allTasks.filter(
-    (t) => t.status === 'disputed' || t.status === 'staff_recorded_pending_patient' || t.dueDate === todayStr
-  ).length;
-  const countCompletedToday = allTasks.filter(
-    (t) => t.status === 'patient_confirmed'
-  ).length;
-  const countUpcomingAppointments = allAppointments.filter(
-    (a) => a.status === 'scheduled'
-  ).length;
-
-  // Filter tasks & activities for Planner Days
-  const tasksForToday = allTasks.filter(
-    (t) => t.status === 'disputed' || t.status === 'staff_recorded_pending_patient' || t.dueDate === todayStr
+  const dateMap: Record<DayKey, string> = useMemo(
+    () => ({
+      yesterday: shiftDateKey(simulatedDate, -1),
+      today: simulatedDate,
+      tomorrow: shiftDateKey(simulatedDate, 1)
+    }),
+    [simulatedDate]
   );
-  const appointmentsForToday = allAppointments.filter((a) => a.date === todayStr || a.status === 'scheduled');
 
-  const completedYesterdayTasks = allTasks.filter((t) => t.status === 'patient_confirmed');
+  const patientMap = useMemo(() => {
+    const map = new Map<string, Patient>();
+    patients.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [patients]);
 
-  // Filter Patients Needing Review (disputed tasks, admitted inpatient evaluation, or post-discharge check-ins)
-  const patientsNeedingReview = patients.map((patient) => {
-    const pTasks = healthStore.getCareTasks(patient.id);
-    const pMeds = healthStore.getMedications(patient.id);
-    const pReports = healthStore.getReports(patient.id);
-    const pOverview = getPatientConditionOverview(patient, pMeds, pReports, pTasks);
+  // All care tasks strictly across authorized patients
+  const allCareTasks = useMemo(
+    () => patients.flatMap((p) => healthStore.getCareTasks(p.id)),
+    [patients]
+  );
 
-    const hasDispute = pTasks.some((t) => t.status === 'disputed');
-    let reviewReason = '';
+  // Summary metrics (accurate dynamic counts, zero fabricated trends)
+  const inpatientCount = patients.filter((p) => p.admissionStatus === 'admitted').length;
+  const outpatientCount = patients.length - inpatientCount;
 
-    if (hasDispute) {
-      const disputed = pTasks.find((t) => t.status === 'disputed');
-      reviewReason = `Disputed Care Task: "${disputed?.title || 'Bedside task'}" reported not performed by patient. Requires surgeon reconciliation.`;
-    } else if (patient.admissionStatus === 'admitted') {
-      reviewReason = `Inpatient Bedside Review: ${patient.roomNumber || 'Ward 4B'} 24-hour surgical recovery & medication evaluation.`;
-    } else if (patient.admissionStatus === 'post_discharge') {
-      reviewReason = `Post-Discharge Follow-up: Outpatient wound healing & oral pain medication stock monitoring.`;
-    } else {
-      reviewReason = `Routine Outpatient Check: Clinical evaluation scheduled.`;
+  const priorityActions = useMemo(() => {
+    return allCareTasks
+      .filter((t) => t.status !== 'patient_confirmed' && t.status !== 'reviewed_by_doctor')
+      .map((task) => {
+        const meta = getCareVerificationMeta(task, simulatedNowMs);
+        const dueKey = extractDateKey(task.dueDate);
+        const isOverdue = Boolean(dueKey && dueKey < simulatedDate);
+        const isDisputed =
+          task.status === 'disputed' || meta.state === 'Disputed' || meta.state === 'Escalated for Review';
+        const isAwaitingVerification = task.status === 'staff_recorded_pending_patient';
+        const isUrgent = task.priority === 'urgent';
+
+        let urgencyScore = 5;
+        let categoryLabel = 'Open Order';
+        let tone: 'critical' | 'warning' | 'neutral' = 'neutral';
+
+        if (isDisputed) {
+          urgencyScore = 0;
+          categoryLabel = meta.state === 'Escalated for Review' ? 'Escalated' : 'Discrepancy';
+          tone = 'critical';
+        } else if (isOverdue || meta.isExpired) {
+          urgencyScore = 1;
+          categoryLabel = meta.isExpired ? 'Expired Window' : 'Overdue';
+          tone = 'warning';
+        } else if (isAwaitingVerification) {
+          urgencyScore = 2;
+          categoryLabel = 'Pending Review';
+          tone = 'warning';
+        } else if (isUrgent) {
+          urgencyScore = 3;
+          categoryLabel = 'Urgent Order';
+          tone = 'warning';
+        } else {
+          return null;
+        }
+
+        return {
+          task,
+          patient: patientMap.get(task.patientId),
+          meta,
+          isOverdue,
+          isDisputed,
+          categoryLabel,
+          tone,
+          urgencyScore
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => {
+        if (a.urgencyScore !== b.urgencyScore) return a.urgencyScore - b.urgencyScore;
+        return (a.task.dueDate || '').localeCompare(b.task.dueDate || '');
+      });
+  }, [allCareTasks, patientMap, simulatedDate, simulatedNowMs]);
+
+  const completedTasksToday = useMemo(() => {
+    return allCareTasks.filter((t) => {
+      const dueKey = extractDateKey(t.dueDate);
+      const isDone = t.status === 'patient_confirmed' || t.status === 'reviewed_by_doctor';
+      return isDone && (!dueKey || dueKey === simulatedDate);
+    }).length;
+  }, [allCareTasks, simulatedDate]);
+
+  const todaysAppointments = useMemo(() => {
+    return doctorAppointments.filter((a) => extractDateKey(a.date) === simulatedDate);
+  }, [doctorAppointments, simulatedDate]);
+
+  const todaysRemainingCount = todaysAppointments.filter(
+    (a) => a.status !== 'completed' && a.status !== 'cancelled' && a.status !== 'declined'
+  ).length;
+
+  // Schedule for selected day (falls back cleanly to showing upcoming scheduled appointments note if day is empty)
+  const selectedDayKey = dateMap[selectedDay];
+  const dayAppointments = useMemo(() => {
+    const matches = doctorAppointments.filter((a) => extractDateKey(a.date) === selectedDayKey);
+    const filtered = matches.filter((a) => {
+      if (scheduleStatusFilter === 'upcoming') {
+        return a.status !== 'completed' && a.status !== 'cancelled' && a.status !== 'declined';
+      }
+      if (scheduleStatusFilter === 'completed') {
+        return a.status === 'completed';
+      }
+      return true;
+    });
+    return filtered.sort((a, b) => parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time));
+  }, [doctorAppointments, selectedDayKey, scheduleStatusFilter]);
+
+  const nextUpcomingAppointments = useMemo(() => {
+    return doctorAppointments
+      .filter((a) => {
+        const key = extractDateKey(a.date);
+        return (
+          Boolean(key && key >= simulatedDate) &&
+          a.status !== 'completed' &&
+          a.status !== 'cancelled' &&
+          a.status !== 'declined'
+        );
+      })
+      .sort((a, b) => {
+        const dateCmp = (extractDateKey(a.date) || '').localeCompare(extractDateKey(b.date) || '');
+        if (dateCmp !== 0) return dateCmp;
+        return parseTimeToMinutes(a.time) - parseTimeToMinutes(b.time);
+      });
+  }, [doctorAppointments, simulatedDate]);
+
+  const nextAppointmentId = useMemo(() => {
+    if (selectedDay !== 'today') return null;
+    const candidate = dayAppointments.find(
+      (a) =>
+        a.status !== 'completed' &&
+        a.status !== 'cancelled' &&
+        a.status !== 'declined' &&
+        parseTimeToMinutes(a.time) >= currentMinutes
+    );
+    return candidate?.id || null;
+  }, [dayAppointments, selectedDay, currentMinutes]);
+
+  // Patients Requiring Attention (concise, deduplicated per patient)
+  const patientsRequiringAttention = useMemo(() => {
+    const seen = new Map<
+      string,
+      {
+        patient: Patient;
+        reason: string;
+        statusLabel: string;
+        tone: 'critical' | 'warning' | 'neutral';
+        focusTaskId?: string;
+      }
+    >();
+
+    // First from unresolved priority actions
+    priorityActions.forEach((item) => {
+      if (!item.patient || seen.has(item.patient.id)) return;
+      seen.set(item.patient.id, {
+        patient: item.patient,
+        reason: item.task.title,
+        statusLabel: item.categoryLabel,
+        tone: item.tone,
+        focusTaskId: item.task.id
+      });
+    });
+
+    // Then patients with unread messages if space remains
+    if (seen.size < 5) {
+      patients.forEach((patient) => {
+        if (seen.has(patient.id) || seen.size >= 5) return;
+        const unread = healthStore.getUnreadMessageCount(patient.id);
+        if (unread > 0) {
+          seen.set(patient.id, {
+            patient,
+            reason: `${unread} unread patient message${unread > 1 ? 's' : ''}`,
+            statusLabel: 'Needs Reply',
+            tone: 'neutral'
+          });
+        }
+      });
     }
 
-    return {
-      patient,
-      overview: pOverview,
-      hasDispute,
-      reviewReason
-    };
-  });
+    return Array.from(seen.values()).slice(0, 5);
+  }, [priorityActions, patients]);
+
+  // Compact Recent Clinical Activity from real recordChanges
+  const recentActivity = useMemo(() => {
+    const all = patients.flatMap((p) =>
+      healthStore.getRecordChanges(p.id).map((chg) => ({
+        change: chg,
+        patient: p
+      }))
+    );
+    return all
+      .sort((a, b) => new Date(b.change.timestamp).getTime() - new Date(a.change.timestamp).getTime())
+      .slice(0, 5);
+  }, [patients]);
+
+  const greeting = getGreeting(simulatedTime);
+  const lastName = doctor.name.replace(/^Dr\.?\s+/i, '').split(' ').slice(-1)[0] || doctor.name;
+
+  const getAppointmentStatusStyle = (status: Appointment['status']) => {
+    switch (status) {
+      case 'scheduled':
+      case 'confirmed':
+        return 'bg-[#E7F2EE] text-[#287C73] border-[#CFE3DC]';
+      case 'pending':
+      case 'requested':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      case 'completed':
+        return 'bg-[#F5F5F7] text-[#626B73] border-[#E2E8ED]';
+      case 'declined':
+      case 'cancelled':
+        return 'bg-rose-50 text-rose-800 border-rose-200';
+      default:
+        return 'bg-[#F5F5F7] text-[#626B73] border-[#E2E8ED]';
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* 1. Top Doctor Identity & Daily Workspace Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FFFFFF] via-[#E4EDF8]/75 to-[#E7F2EE]/75 text-[#1D1D1F] p-6 border border-[#E2E8ED] shadow-sm space-y-4">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 right-8 w-72 h-72 rounded-full bg-[#E4EDF8]/90 blur-3xl animate-mesh-drift"
-        />
-        <div className="pointer-events-none absolute right-6 top-2 w-64 opacity-30 hidden lg:block">
-          <AnimatedEcgLine className="w-full h-10" strokeColor="#287C73" glow={true} />
+      {/* 1. Compact Physician Welcome Header */}
+      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1D1D1F] leading-tight">
+            {greeting}, Dr. {lastName}
+          </h1>
+          <p className="text-sm text-[#626B73] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>{formatClinicalDate(simulatedDate)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{doctorProfile?.specialty || doctor.department || 'General Surgery'}</span>
+            <span aria-hidden="true">·</span>
+            <span>{doctor.hospitalName}</span>
+          </p>
         </div>
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#287C73] text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
-              <Stethoscope className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-extrabold text-[#1D1D1F] tracking-tight">
-                  {doctor.name}
-                </h1>
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#E4EDF8] text-[#2B5B84] border border-[#CDDDF0]">
-                  Attending Surgeon
-                </span>
-              </div>
-              <p className="text-xs text-[#626B73] mt-0.5">
-                {doctor.department} · License: <span className="font-mono text-[#1D1D1F]">{doctor.licenseNumber}</span> · St. Jude Medical Center
-              </p>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigateToTab('my_patients')}
+            className="h-10 px-4 rounded-xl bg-white hover:bg-[#F5F5F7] border border-[#E2E8ED] text-[#1D1D1F] text-sm font-medium transition-colors cursor-pointer"
+          >
+            View My Patients
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAssignTaskModal()}
+            className="h-10 px-4 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Assign Care Task</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 2. Four Equal-Height Clinical Overview Cards */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Clinical overview metrics">
+        {/* Card 1: Assigned Patients */}
+        <button
+          type="button"
+          onClick={() => onNavigateToTab('my_patients')}
+          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] hover:border-[#287C73]/50 p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+        >
+          <div className="flex items-center justify-between w-full">
+            <span className="text-xs font-medium text-[#626B73]">Assigned Patients</span>
+            <div className="w-8 h-8 rounded-xl bg-[#E7F2EE] text-[#287C73] flex items-center justify-center">
+              <Users className="w-4 h-4" />
             </div>
           </div>
+          <div>
+            <p className="text-3xl font-semibold text-[#1D1D1F] tabular-nums leading-none">
+              {patients.length}
+            </p>
+            <p className="text-xs text-[#626B73] mt-2 tabular-nums">
+              {inpatientCount} inpatient · {outpatientCount} outpatient / home
+            </p>
+          </div>
+        </button>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              onClick={() => onNavigateToTab('my_patients')}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/90 hover:bg-[#F5F5F7] text-[#1D1D1F] text-xs font-semibold transition-colors border border-[#E2E8ED] backdrop-blur-md"
+        {/* Card 2: Pending Clinical Reviews */}
+        <button
+          type="button"
+          onClick={() => onNavigateToTab('clinical_reviews')}
+          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] hover:border-[#287C73]/50 p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+        >
+          <div className="flex items-center justify-between w-full">
+            <span className="text-xs font-medium text-[#626B73]">Pending Clinical Reviews</span>
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                priorityActions.some((a) => a.isDisputed)
+                  ? 'bg-rose-50 text-rose-700'
+                  : 'bg-amber-50 text-amber-700'
+              }`}
             >
-              <Users className="w-4 h-4 text-[#287C73]" />
-              <span>View All Patients ({patients.length})</span>
-            </button>
-
-            <MagneticButton
-              onClick={onOpenAssignTaskModal}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-bold shadow-sm transition-all"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>+ Assign Care Task</span>
-            </MagneticButton>
+              <ShieldAlert className="w-4 h-4" />
+            </div>
           </div>
-        </div>
-      </div>
+          <div>
+            <p className="text-3xl font-semibold text-[#1D1D1F] tabular-nums leading-none">
+              {priorityActions.length}
+            </p>
+            <p className="text-xs text-[#626B73] mt-2 tabular-nums">
+              {priorityActions.filter((a) => a.isDisputed).length} disputed ·{' '}
+              {priorityActions.filter((a) => !a.isDisputed).length} awaiting / overdue
+            </p>
+          </div>
+        </button>
 
-      {/* 2. Compact Work Summary Cards (Calculated from real records) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Metric 1: Patients Assigned */}
-        <SpotlightCard
-          enableTilt={true}
-          tiltStrength={3.5}
-          className="bg-white/95 backdrop-blur-sm p-5 rounded-2xl border border-slate-200/90 shadow-xs hover:border-indigo-300 transition-colors"
+        {/* Card 3: Completed Tasks */}
+        <button
+          type="button"
+          onClick={() => onNavigateToTab('care_tasks')}
+          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] hover:border-[#287C73]/50 p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Patients Assigned
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
-                <Users className="w-4 h-4" />
-              </div>
+          <div className="flex items-center justify-between w-full">
+            <span className="text-xs font-medium text-[#626B73]">Completed Tasks</span>
+            <div className="w-8 h-8 rounded-xl bg-[#E7F2EE] text-[#287C73] flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
             </div>
-            <div className="flex items-baseline gap-2">
-              <AnimatedCounter value={countAssignedPatients} durationMs={650} className="text-2xl font-black text-slate-900 font-mono" />
-              <span className="text-xs text-slate-500">authorized</span>
-            </div>
-            <p className="text-[11px] text-slate-500">Primary surgical caseload</p>
           </div>
-        </SpotlightCard>
+          <div>
+            <p className="text-3xl font-semibold text-[#1D1D1F] tabular-nums leading-none">
+              {completedTasksToday}
+            </p>
+            <p className="text-xs text-[#626B73] mt-2">
+              Confirmed for {formatShortClinicalDate(simulatedDate)}
+            </p>
+          </div>
+        </button>
 
-        {/* Metric 2: Tasks Due Today */}
-        <SpotlightCard
-          enableTilt={true}
-          tiltStrength={3.5}
-          className="bg-white/95 backdrop-blur-sm p-5 rounded-2xl border border-slate-200/90 shadow-xs hover:border-rose-300 transition-colors"
+        {/* Card 4: Today's Appointments */}
+        <button
+          type="button"
+          onClick={() => onNavigateToTab('appointments')}
+          className="text-left bg-white rounded-[20px] border border-[#E2E8ED] hover:border-[#287C73]/50 p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
         >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Tasks Due Today
+          <div className="flex items-center justify-between w-full">
+            <span className="text-xs font-medium text-[#626B73]">Today's Appointments</span>
+            <div className="w-8 h-8 rounded-xl bg-[#E4EDF8] text-[#2B5B84] flex items-center justify-center">
+              <Calendar className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <p className="text-3xl font-semibold text-[#1D1D1F] tabular-nums leading-none">
+              {todaysAppointments.length}
+            </p>
+            <p className="text-xs text-[#626B73] mt-2 tabular-nums">
+              {todaysAppointments.length > 0
+                ? `${todaysRemainingCount} remaining today`
+                : `${nextUpcomingAppointments.length} upcoming scheduled`}
+            </p>
+          </div>
+        </button>
+      </section>
+
+      {/* 3. Priority Clinical Action Center (always visible, unresolved only) */}
+      <section className="bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden" aria-label="Priority Clinical Action Center">
+        <div className="px-5 py-4 border-b border-[#E2E8ED] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 ${
+                priorityActions.some((a) => a.isDisputed) ? 'text-rose-600' : 'text-[#287C73]'
+              }`}
+            />
+            <h2 className="text-base font-semibold text-[#1D1D1F] truncate">
+              Priority Clinical Action Center
+            </h2>
+            {priorityActions.length > 0 && (
+              <span className="px-2 py-0.5 rounded-md bg-[#F5F5F7] border border-[#E2E8ED] text-xs font-semibold text-[#1D1D1F] tabular-nums">
+                {priorityActions.length}
               </span>
-              <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700">
-                <Clock className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <AnimatedCounter value={countTasksDueToday} durationMs={650} className="text-2xl font-black text-slate-900 font-mono" />
-              <span className="text-xs text-rose-700 font-semibold">Action Required</span>
-            </div>
-            <p className="text-[11px] text-slate-500">Pending reviews & verification</p>
-          </div>
-        </SpotlightCard>
-
-        {/* Metric 3: Completed Tasks Today */}
-        <SpotlightCard
-          enableTilt={true}
-          tiltStrength={3.5}
-          className="bg-white/95 backdrop-blur-sm p-5 rounded-2xl border border-slate-200/90 shadow-xs hover:border-teal-300 transition-colors"
-        >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Completed Tasks Today
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <AnimatedCounter value={countCompletedToday} durationMs={650} className="text-2xl font-black text-slate-900 font-mono" />
-              <span className="text-xs text-teal-800 font-semibold">Verified</span>
-            </div>
-            <p className="text-[11px] text-slate-500">Patient-confirmed orders</p>
-          </div>
-        </SpotlightCard>
-
-        {/* Metric 4: Upcoming Appointments */}
-        <SpotlightCard
-          enableTilt={true}
-          tiltStrength={3.5}
-          className="bg-white/95 backdrop-blur-sm p-5 rounded-2xl border border-slate-200/90 shadow-xs hover:border-indigo-300 transition-colors"
-        >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Upcoming Appointments
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
-                <Calendar className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <AnimatedCounter value={countUpcomingAppointments} durationMs={650} className="text-2xl font-black text-slate-900 font-mono" />
-              <span className="text-xs text-indigo-800 font-semibold">Scheduled</span>
-            </div>
-            <p className="text-[11px] text-slate-500">Inpatient & outpatient check-ins</p>
-          </div>
-        </SpotlightCard>
-      </div>
-
-      {/* 3. Three-Day Daily Planner ("My Schedule & Tasks") */}
-      <div className="bg-white/95 backdrop-blur-sm p-6 rounded-2xl border border-slate-200/90 shadow-xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight">
-                My Schedule & Daily Clinical Planner
-              </h2>
-              <p className="text-xs text-slate-500">
-                Three-day clinical schedule across yesterday, today, and tomorrow
-              </p>
-            </div>
-          </div>
-
-          {/* Three-Day Segmented Selector Tabs with Spring Indicator */}
-          <div className="flex items-center gap-1 p-1 bg-[#F5F5F7] border border-[#E2E8ED] rounded-xl text-xs">
-            {(
-              [
-                { id: 'yesterday', label: `Yesterday (${formatDateLabel(yesterdayDateObj)})` },
-                { id: 'today', label: `Today (${formatDateLabel(todayDateObj)})` },
-                { id: 'tomorrow', label: `Tomorrow (${formatDateLabel(tomorrowDateObj)})` }
-              ] as const
-            ).map((tab) => {
-              const isActive = plannerDay === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setPlannerDay(tab.id)}
-                  className={`relative px-3.5 py-1.5 rounded-lg font-semibold transition-colors shrink-0 ${
-                    isActive
-                      ? tab.id === 'today'
-                        ? 'text-white font-bold'
-                        : 'text-[#1D1D1F] font-bold'
-                      : 'text-[#626B73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="doctorPlannerDay"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                      className={`absolute inset-0 rounded-lg shadow-2xs ${
-                        tab.id === 'today' ? 'bg-[#287C73]' : 'bg-white'
-                      }`}
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* PLANNER CONTENT PANELS */}
-
-        {/* VIEW 1: YESTERDAY */}
-        {plannerDay === 'yesterday' && (
-          <div className="space-y-4 text-xs">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 flex items-center justify-between">
-              <span className="font-semibold">Recorded Activities & Completed Tasks for {formatDateLabel(yesterdayDateObj)}</span>
-              <span className="text-[11px] font-mono text-slate-500">Verified Clinical History</span>
-            </div>
-
-            {completedYesterdayTasks.length === 0 ? (
-              <div className="p-8 text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200 space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-slate-400 mx-auto" />
-                <p className="font-semibold text-slate-700">No completed tasks recorded for yesterday</p>
-                <p className="text-[11px] text-slate-400">
-                  Completed activity history is clean or was logged prior to yesterday.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {completedYesterdayTasks.map((task) => {
-                  const patient = patients.find((p) => p.id === task.patientId);
-                  return (
-                    <div
-                      key={task.id}
-                      onClick={() => patient && onSelectPatient(patient.id, 'overview')}
-                      className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/90 flex items-center justify-between gap-3 hover:bg-slate-100/70 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <CheckCircle2 className="w-5 h-5 text-teal-600 shrink-0" />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">{task.title}</span>
-                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800">
-                              Completed
-                            </span>
-                          </div>
-                          <p className="text-slate-600 text-[11px] mt-0.5">{task.instructions}</p>
-                          {patient && (
-                            <p className="text-[10px] text-slate-500 mt-1">
-                              Patient: <strong className="text-slate-800">{patient.name}</strong> ({patient.mrn})
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <button className="text-xs text-[#287C73] font-semibold hover:underline flex items-center gap-1 shrink-0">
-                        <span>Open Chart</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
             )}
-          </div>
-        )}
-
-        {/* VIEW 2: TODAY */}
-        {plannerDay === 'today' && (
-          <div className="space-y-4 text-xs">
-            <div className="p-3 bg-[#E7F2EE]/80 rounded-xl border border-[#CFE3DC] text-[#1D1D1F] flex items-center justify-between">
-              <span className="font-bold">Active Schedule & Outstanding Work for Today ({formatDateLabel(todayDateObj)})</span>
-              <span className="text-[11px] font-mono font-semibold text-[#287C73]">{tasksForToday.length} Pending Actions</span>
-            </div>
-
-            <div className="space-y-3">
-              {/* Care Tasks Due Today */}
-              {tasksForToday.map((task) => {
-                const patient = patients.find((p) => p.id === task.patientId);
-                const isDisputed = task.status === 'disputed';
-
-                return (
-                  <div
-                    key={task.id}
-                    onClick={() => patient && onSelectPatient(patient.id, 'overview')}
-                    className={`p-4 rounded-xl border space-y-2 transition-all cursor-pointer ${
-                      isDisputed
-                        ? 'bg-rose-50/80 border-rose-300 shadow-2xs'
-                        : 'bg-white border-[#E2E8ED] hover:border-[#287C73]/50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5">
-                        {isDisputed ? (
-                          <AlertOctagon className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                        ) : (
-                          <Clock className="w-5 h-5 text-[#287C73] shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-[#1D1D1F] text-sm">{task.title}</span>
-                            <span
-                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                isDisputed
-                                  ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              {isDisputed ? 'Discrepancy Flagged' : 'Pending Verification'}
-                            </span>
-                          </div>
-                          <p className="text-[#626B73] text-[11px] mt-0.5">{task.instructions}</p>
-                          {patient && (
-                            <div className="text-[11px] text-[#626B73] font-medium mt-1 flex items-center gap-2">
-                              <span>Patient: <strong className="text-[#1D1D1F]">{patient.name}</strong> ({patient.mrn})</span>
-                              <span>·</span>
-                              <span>Setting: {patient.admissionStatus === 'post_discharge' ? 'Home Care' : 'Ward 4B'}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <button className="px-3 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl text-xs shrink-0 shadow-2xs flex items-center gap-1">
-                        <span>Review Record</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Scheduled Appointments Today */}
-              {appointmentsForToday.map((appt) => {
-                const patient = patients.find((p) => p.id === appt.patientId);
-
-                return (
-                  <div
-                    key={appt.id}
-                    onClick={() => patient && onSelectPatient(patient.id, 'overview')}
-                    className="p-4 bg-white rounded-xl border border-slate-200 space-y-2 hover:border-teal-300 transition-all cursor-pointer"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5">
-                        <Calendar className="w-5 h-5 text-teal-600 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900 text-sm">Clinical Check-in: {appt.type.replace(/_/g, ' ')}</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800">
-                              {appt.time}
-                            </span>
-                          </div>
-                          <p className="text-slate-600 text-[11px] mt-0.5">{appt.notes}</p>
-                          {patient && (
-                            <p className="text-[11px] text-slate-700 font-medium mt-1">
-                              Patient: <strong className="text-slate-900">{patient.name}</strong> ({patient.mrn}) · {appt.hospital}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <button className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-xs shrink-0 flex items-center gap-1 border border-slate-200">
-                        <span>Open Record</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 3: TOMORROW */}
-        {plannerDay === 'tomorrow' && (
-          <div className="space-y-4 text-xs">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 flex items-center justify-between">
-              <span className="font-semibold">Upcoming Schedule & Planned Interventions for {formatDateLabel(tomorrowDateObj)}</span>
-              <span className="text-[11px] font-mono text-slate-500">Scheduled Ahead</span>
-            </div>
-
-            <div className="space-y-2.5">
-              {allAppointments.slice(0, 2).map((appt) => {
-                const patient = patients.find((p) => p.id === appt.patientId);
-
-                return (
-                  <div
-                    key={`tom_${appt.id}`}
-                    onClick={() => patient && onSelectPatient(patient.id, 'overview')}
-                    className="p-3.5 bg-white rounded-xl border border-[#E2E8ED] flex items-center justify-between gap-3 hover:border-[#287C73]/50 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Calendar className="w-5 h-5 text-[#287C73] shrink-0" />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[#1D1D1F]">{appt.notes || 'Scheduled Follow-up'}</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#E7F2EE] text-[#287C73] border border-[#D5E8DF]">
-                            {appt.time}
-                          </span>
-                        </div>
-                        {patient && (
-                          <p className="text-[11px] text-[#626B73] mt-0.5">
-                            Patient: <strong className="text-[#1D1D1F]">{patient.name}</strong> ({patient.mrn}) · {appt.hospital}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <button className="text-xs text-[#287C73] font-semibold hover:underline flex items-center gap-1 shrink-0">
-                      <span>View Patient</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 4. Compact "Patient Reviews" Section */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                Patients Requiring Review or Attention
-              </h3>
-              <p className="text-xs text-slate-500">
-                Patients with pending care reviews, disputed tasks, or post-discharge check-ins
-              </p>
-            </div>
           </div>
 
           <button
-            onClick={() => onNavigateToTab('my_patients')}
-            className="text-xs font-semibold text-[#287C73] hover:underline flex items-center gap-1"
+            type="button"
+            onClick={() => onNavigateToTab('clinical_reviews')}
+            className="text-xs font-semibold text-[#287C73] hover:text-[#1F655D] inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
-            <span>Go to My Patients Directory</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <span>View All Reviews</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          {patientsNeedingReview.map(({ patient, overview, hasDispute, reviewReason }) => (
-            <div
-              key={patient.id}
-              onClick={() => onSelectPatient(patient.id, 'overview')}
-              className={`p-4 rounded-xl border space-y-3 transition-all cursor-pointer hover:shadow-md ${
-                hasDispute
-                  ? 'bg-rose-50/60 border-rose-300 ring-2 ring-rose-500/20'
-                  : 'bg-[#F5F5F7]/70 border-[#E2E8ED] hover:border-[#287C73]/50'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-[#1D1D1F] text-sm">{patient.name}</span>
-                    <span className="text-[10px] font-mono text-[#626B73]">({patient.mrn})</span>
+        {priorityActions.length === 0 ? (
+          <div className="px-5 py-8 text-center space-y-1.5">
+            <CheckCircle2 className="w-6 h-6 text-[#287C73] mx-auto" />
+            <p className="text-sm font-medium text-[#1D1D1F]">No unresolved clinical reviews</p>
+            <p className="text-xs text-[#626B73]">
+              All assigned care tasks and verifications are currently reconciled.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#E2E8ED]">
+            {priorityActions.slice(0, 5).map((item) => {
+              const { task, patient } = item;
+              return (
+                <div
+                  key={task.id}
+                  className="px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-[#F5F5F7]/60 transition-colors"
+                >
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                          item.tone === 'critical'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {item.categoryLabel}
+                      </span>
+                      <span className="text-sm font-semibold text-[#1D1D1F] truncate">
+                        {task.title}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#626B73]">
+                      <span className="font-medium text-[#1D1D1F]">
+                        {patient?.name || task.patientName}
+                      </span>
+                      <span className="font-mono">{patient?.mrn || 'MRN N/A'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        Due {formatShortClinicalDate(task.dueDate)}, {formatClinicalTime(task.dueTime)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{task.assignedToStaffName}</span>
+                    </div>
                   </div>
-                  <p className="text-[11px] font-semibold text-[#287C73] mt-0.5 line-clamp-1">
-                    {patient.diagnosis}
-                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectPatient(task.patientId, 'tasks', { type: 'task', id: task.id })
+                    }
+                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                      item.tone === 'critical'
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                        : 'bg-[#287C73] hover:bg-[#1F655D] text-white'
+                    }`}
+                  >
+                    <span>Review</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                    hasDispute
-                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                      : patient.admissionStatus === 'admitted'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-indigo-100 text-indigo-800'
-                  }`}
-                >
-                  {hasDispute ? 'Dispute Flagged' : patient.admissionStatus === 'admitted' ? 'Inpatient' : 'Post-Discharge'}
-                </span>
+      {/* 4. Two-Column Clinical Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left (~65%): Today's Clinical Schedule */}
+        <section className="lg:col-span-8 bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E2E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#1D1D1F]">Clinical Schedule</h2>
+              <p className="text-xs text-[#626B73] tabular-nums">
+                {formatClinicalDate(selectedDayKey, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex p-0.5 rounded-xl bg-[#F5F5F7] border border-[#E2E8ED]">
+                {(['yesterday', 'today', 'tomorrow'] as DayKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSelectedDay(key)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer ${
+                      selectedDay === key
+                        ? 'bg-white text-[#1D1D1F] shadow-2xs font-semibold'
+                        : 'text-[#626B73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    {key}
+                  </button>
+                ))}
               </div>
 
-              <div className="p-2.5 bg-white rounded-lg border border-slate-200/80 text-[11px] text-slate-700 space-y-1">
-                <span className="font-bold text-[10px] uppercase text-slate-400 block">Reason for Review:</span>
-                <p className="leading-snug">{reviewReason}</p>
-              </div>
+              <select
+                value={scheduleStatusFilter}
+                onChange={(e) => setScheduleStatusFilter(e.target.value as typeof scheduleStatusFilter)}
+                aria-label="Filter schedule by status"
+                className="h-8 px-2.5 rounded-xl bg-[#F5F5F7] border border-[#E2E8ED] text-xs font-medium text-[#1D1D1F] focus:outline-none focus:ring-2 focus:ring-[#287C73]/25"
+              >
+                <option value="all">All Status</option>
+                <option value="upcoming">Active / Upcoming</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+          </div>
 
-              <div className="flex items-center justify-between pt-1 text-[11px]">
-                <span className="text-slate-500">Setting: {patient.hospital}</span>
+          {dayAppointments.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8ED] bg-[#F5F5F7]/70 text-[11px] font-semibold uppercase tracking-wider text-[#626B73]">
+                    <th className="py-2.5 px-4">Time</th>
+                    <th className="py-2.5 px-4">Patient</th>
+                    <th className="py-2.5 px-4">Type</th>
+                    <th className="py-2.5 px-4 hidden sm:table-cell">Location</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8ED]">
+                  {dayAppointments.map((appt) => {
+                    const patient = patientMap.get(appt.patientId);
+                    const isNext = appt.id === nextAppointmentId;
+                    return (
+                      <tr
+                        key={appt.id}
+                        className={`transition-colors ${
+                          isNext ? 'bg-[#E7F2EE]/45' : 'hover:bg-[#F5F5F7]/60'
+                        }`}
+                      >
+                        <td className="py-3 px-4 font-mono font-semibold text-[#1D1D1F] whitespace-nowrap tabular-nums">
+                          {appt.time}
+                          {isNext && (
+                            <span className="ml-2 text-[10px] font-sans font-semibold text-[#287C73]">
+                              Next
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-semibold text-[#1D1D1F] block whitespace-nowrap">
+                            {patient?.name || 'Assigned Patient'}
+                          </span>
+                          <span className="text-[11px] text-[#626B73] font-mono">
+                            {patient?.mrn || ''}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-[#1D1D1F] capitalize">
+                          {appt.type.replace(/_/g, ' ')}
+                        </td>
+                        <td className="py-3 px-4 text-[#626B73] hidden sm:table-cell max-w-[180px] truncate">
+                          {appt.hospital}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold capitalize whitespace-nowrap ${getAppointmentStatusStyle(
+                              appt.status
+                            )}`}
+                          >
+                            {appt.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setDrawerAppointment(appt)}
+                            className="text-[#287C73] hover:text-[#1F655D] font-semibold cursor-pointer"
+                          >
+                            View Details
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-5 space-y-4">
+              <div className="p-4 rounded-2xl bg-[#F5F5F7] border border-[#E2E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-[#1D1D1F] font-medium">
+                  <Calendar className="w-4 h-4 text-[#626B73] shrink-0" />
+                  <span>
+                    No appointments scheduled for {selectedDay} ({formatShortClinicalDate(selectedDayKey)}).
+                  </span>
+                </div>
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectPatient(patient.id, 'overview');
-                  }}
-                  className="px-3 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white rounded-xl font-semibold shadow-2xs flex items-center gap-1"
+                  type="button"
+                  onClick={() => onNavigateToTab('appointments')}
+                  className="text-[#287C73] hover:text-[#1F655D] font-semibold whitespace-nowrap cursor-pointer"
                 >
-                  <span>Review Chart</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  Open Calendar
                 </button>
               </div>
+
+              {nextUpcomingAppointments.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#626B73] px-1">
+                    Next Upcoming Consultations
+                  </p>
+                  <div className="divide-y divide-[#E2E8ED] border border-[#E2E8ED] rounded-2xl overflow-hidden">
+                    {nextUpcomingAppointments.slice(0, 4).map((appt) => {
+                      const patient = patientMap.get(appt.patientId);
+                      return (
+                        <div
+                          key={appt.id}
+                          className="px-4 py-3 flex items-center justify-between gap-3 text-xs hover:bg-[#F5F5F7]/60 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#1D1D1F] truncate">
+                              {patient?.name || 'Assigned Patient'}
+                              <span className="ml-2 font-mono font-normal text-[11px] text-[#626B73]">
+                                {formatShortClinicalDate(appt.date)} · {appt.time}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-[#626B73] truncate capitalize">
+                              {appt.type.replace(/_/g, ' ')} · {appt.hospital}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDrawerAppointment(appt)}
+                            className="text-[#287C73] hover:text-[#1F655D] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            View Details
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          ))}
-        </div>
+          )}
+
+          <div className="px-5 py-3 border-t border-[#E2E8ED] bg-[#F5F5F7]/40 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => onNavigateToTab('appointments')}
+              className="text-xs font-semibold text-[#287C73] hover:text-[#1F655D] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>View Full Schedule</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </section>
+
+        {/* Right (~35%): Patients Requiring Attention */}
+        <section className="lg:col-span-4 bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E2E8ED] flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#1D1D1F]">Patients Requiring Attention</h2>
+            <span className="text-xs text-[#626B73] tabular-nums">{patientsRequiringAttention.length}</span>
+          </div>
+
+          {patientsRequiringAttention.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#626B73]">
+              No patients currently flagged for follow-up.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E2E8ED]">
+              {patientsRequiringAttention.map((entry) => (
+                <div key={entry.patient.id} className="p-4 space-y-2.5 hover:bg-[#F5F5F7]/50 transition-colors">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#E7F2EE] text-[#287C73] text-xs font-semibold flex items-center justify-center shrink-0">
+                      {getInitials(entry.patient.name)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#1D1D1F] truncate">
+                          {entry.patient.name}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${
+                            entry.tone === 'critical'
+                              ? 'bg-rose-50 text-rose-800 border-rose-200'
+                              : entry.tone === 'warning'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-[#F5F5F7] text-[#626B73] border-[#E2E8ED]'
+                          }`}
+                        >
+                          {entry.statusLabel}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono text-[#626B73]">{entry.patient.mrn}</p>
+                      <p className="text-xs text-[#626B73] mt-1 line-clamp-2">{entry.reason}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        entry.focusTaskId
+                          ? onSelectPatient(entry.patient.id, 'tasks', {
+                              type: 'task',
+                              id: entry.focusTaskId
+                            })
+                          : onSelectPatient(entry.patient.id, 'overview')
+                      }
+                      className="text-xs font-semibold text-[#287C73] hover:text-[#1F655D] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Review Patient</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
+
+      {/* 5. Compact Recent Clinical Activity (from real audit recordChanges) */}
+      {recentActivity.length > 0 && (
+        <section className="bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E2E8ED] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#287C73]" />
+              <h2 className="text-sm font-semibold text-[#1D1D1F]">Recent Clinical Activity</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateToTab('history')}
+              className="text-xs font-semibold text-[#287C73] hover:text-[#1F655D] cursor-pointer"
+            >
+              View Audit Log
+            </button>
+          </div>
+          <div className="divide-y divide-[#E2E8ED]">
+            {recentActivity.map(({ change, patient }) => (
+              <div
+                key={change.id}
+                className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-[#F5F5F7]/50 transition-colors"
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold text-[#1D1D1F]">{change.fieldName}</span>
+                  <span className="text-[#626B73]">
+                    {' '}
+                    · {patient.name} · {change.changedByName}
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-[#626B73] shrink-0 tabular-nums">
+                  {formatShortClinicalDate(change.timestamp)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Slide-Over Appointment Detail Drawer */}
+      {drawerAppointment && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-[#1D1D1F]/35 backdrop-blur-xs"
+            onClick={() => setDrawerAppointment(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md bg-white h-full border-l border-[#E2E8ED] shadow-xl flex flex-col">
+            <div className="px-5 py-4 border-b border-[#E2E8ED] flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#287C73]">
+                  Appointment Details
+                </p>
+                <h3 className="text-base font-semibold text-[#1D1D1F] mt-0.5">
+                  {patientMap.get(drawerAppointment.patientId)?.name || 'Patient Consultation'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerAppointment(null)}
+                className="p-2 rounded-lg text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] cursor-pointer"
+                aria-label="Close appointment details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 p-5 space-y-4 overflow-y-auto text-sm">
+              <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-[#F5F5F7] border border-[#E2E8ED] text-xs">
+                <div>
+                  <span className="text-[#626B73] block mb-0.5">Date</span>
+                  <span className="font-semibold text-[#1D1D1F]">
+                    {formatShortClinicalDate(drawerAppointment.date)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#626B73] block mb-0.5">Time</span>
+                  <span className="font-semibold text-[#1D1D1F] tabular-nums">
+                    {drawerAppointment.time}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#626B73] block mb-0.5">Type</span>
+                  <span className="font-semibold text-[#1D1D1F] capitalize">
+                    {drawerAppointment.type.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#626B73] block mb-0.5">Status</span>
+                  <span className="font-semibold text-[#287C73] capitalize">
+                    {drawerAppointment.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1 text-xs">
+                <span className="font-semibold text-[#1D1D1F] flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#287C73]" />
+                  Location
+                </span>
+                <p className="text-[#626B73] pl-5">{drawerAppointment.hospital}</p>
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <span className="font-semibold text-[#1D1D1F] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#287C73]" />
+                  Clinical Notes / Visit Reason
+                </span>
+                <p className="p-3.5 rounded-xl bg-[#F5F5F7] border border-[#E2E8ED] text-[#1D1D1F] leading-relaxed">
+                  {drawerAppointment.notes || 'Routine scheduled consultation.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-[#E2E8ED] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setDrawerAppointment(null)}
+                className="h-10 px-4 rounded-xl text-sm font-medium text-[#626B73] hover:bg-[#F5F5F7] cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const pid = drawerAppointment.patientId;
+                  setDrawerAppointment(null);
+                  onSelectPatient(pid, 'overview');
+                }}
+                className="h-10 px-4 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Open Patient Chart</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

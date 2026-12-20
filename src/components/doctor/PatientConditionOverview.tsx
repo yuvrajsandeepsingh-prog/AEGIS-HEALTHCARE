@@ -141,39 +141,40 @@ export const PatientConditionOverview: React.FC<PatientConditionOverviewProps> =
   const overview = getPatientConditionOverview(patient, medications, reports, careTasks);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden transition-all">
+    <div className="bg-white rounded-[20px] border border-[#E2E8ED] overflow-hidden transition-all">
       {/* Header Bar */}
-      <div className="px-5 py-3.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center shrink-0 text-indigo-300">
+      <div className="px-5 py-4 bg-[#F5F5F7]/70 border-b border-[#E2E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#E7F2EE] border border-[#CFE3DC] flex items-center justify-center shrink-0 text-[#287C73]">
             <Stethoscope className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                Patient Condition Overview
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#287C73]">
+                Clinical Condition Summary
               </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                MRN: {patient.mrn}
+              <span className="text-[11px] font-mono text-[#626B73]">
+                {patient.mrn}
               </span>
             </div>
-            <h2 className="text-sm sm:text-base font-bold text-white tracking-tight">
+            <h2 className="text-sm sm:text-base font-semibold text-[#1D1D1F] tracking-tight">
               {patient.name} · {patient.age}y {patient.gender}
             </h2>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap text-xs">
-          <span className="px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 font-semibold border border-white/10 flex items-center gap-1.5">
-            <Clock className="w-3 h-3 text-indigo-300" />
+          <span className="px-2.5 py-1 rounded-lg bg-white text-[#1D1D1F] font-medium border border-[#E2E8ED] flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#287C73]" />
             <span>{overview.currentCareStatus}</span>
           </span>
           {onNavigateToTab && (
             <button
+              type="button"
               onClick={() => onNavigateToTab('reports')}
-              className="px-2.5 py-1 rounded-lg bg-indigo-600/60 hover:bg-indigo-600 text-white text-xs font-semibold transition-colors flex items-center gap-1 border border-indigo-400/30"
+              className="px-2.5 py-1 rounded-lg bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-medium transition-colors flex items-center gap-1 cursor-pointer"
             >
-              <FileText className="w-3 h-3" />
+              <FileText className="w-3.5 h-3.5" />
               <span>{reports.length} Reports</span>
             </button>
           )}

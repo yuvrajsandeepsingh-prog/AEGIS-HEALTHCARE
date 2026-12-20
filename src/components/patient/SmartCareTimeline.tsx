@@ -36,6 +36,8 @@ interface SmartCareTimelineProps {
   userRole?: UserRole;
   onNavigateToTab?: (tab: PatientTab) => void;
   className?: string;
+  focusedRecordId?: string | null;
+  onClearFocus?: () => void;
 }
 
 type SortOrder = 'newest' | 'oldest';
@@ -44,7 +46,9 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
   patientId,
   userRole,
   onNavigateToTab,
-  className = ''
+  className = '',
+  focusedRecordId = null,
+  onClearFocus
 }) => {
   const { t, language } = useLanguage();
   const [, setStoreTick] = useState(0);
@@ -73,6 +77,36 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [showConflictsOnly, setShowConflictsOnly] = useState<boolean>(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  // Direct record focus: expand, scroll into view, and temporarily highlight matching timeline entry
+  React.useEffect(() => {
+    if (!focusedRecordId) return;
+    const match = timelineItems.find(
+      (item) =>
+        item.id === focusedRecordId ||
+        item.id.includes(focusedRecordId) ||
+        item.sourceRef.toLowerCase().includes(focusedRecordId.toLowerCase())
+    );
+    if (match) {
+      setSelectedCategory('all');
+      setSearchQuery('');
+      setShowConflictsOnly(false);
+      setExpandedItemId(match.id);
+      setHighlightedId(match.id);
+      const scrollTimer = window.setTimeout(() => {
+        const el = document.getElementById(`timeline-entry-${match.id}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+      const clearTimer = window.setTimeout(() => {
+        setHighlightedId(null);
+      }, 4500);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(clearTimer);
+      };
+    }
+  }, [focusedRecordId, timelineItems]);
 
   // Categories count calculation
   const categoryCounts = useMemo(() => {
@@ -367,9 +401,10 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
             const theme = getCategoryTheme(item.category);
             const IconComponent = theme.icon;
             const isExpanded = expandedItemId === item.id;
+            const isHighlighted = highlightedId === item.id;
 
             return (
-              <div key={item.id} className="relative group">
+              <div key={item.id} id={`timeline-entry-${item.id}`} className="relative group scroll-mt-24">
                 {/* Node Dot on Vertical Line */}
                 <div
                   className={`absolute -left-4 sm:-left-8 top-4 w-6 h-6 rounded-full border-2 border-white ${theme.dotBg} text-white flex items-center justify-center shadow-2xs z-10 transition-transform group-hover:scale-110`}
@@ -380,9 +415,27 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
                 {/* Event Card */}
                 <div
                   className={`bg-white rounded-2xl border ${
-                    item.conflictingInfo ? 'border-amber-300 shadow-xs' : 'border-stone-200/80 shadow-2xs'
+                    isHighlighted
+                      ? 'border-[#287C73] ring-2 ring-[#287C73]/30 shadow-md'
+                      : item.conflictingInfo
+                      ? 'border-amber-300 shadow-xs'
+                      : 'border-stone-200/80 shadow-2xs'
                   } p-4 sm:p-5 transition-all hover:border-teal-300 hover:shadow-xs space-y-3`}
                 >
+                  {isHighlighted && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#E7F2EE] border border-[#CFE3DC] text-xs font-medium text-[#287C73]">
+                      <span>Focused record selected for review</span>
+                      {onClearFocus && (
+                        <button
+                          type="button"
+                          onClick={onClearFocus}
+                          className="underline hover:text-[#1F655D] cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {/* Header Row */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">

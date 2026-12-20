@@ -26,6 +26,7 @@ import { HospitalManagementDashboard } from './components/hospital/HospitalManag
 import { LoginPage } from './components/auth/LoginPage';
 import { PendingVerificationScreen } from './components/auth/PendingVerificationScreen';
 import { healthStore } from './services/healthStore';
+import { getCareVerificationMeta } from './utils/clinicalDate';
 import { AppNotification } from './types';
 import { AccessibilityProvider, useAccessibility } from './context/AccessibilityContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -163,6 +164,10 @@ export default function App() {
   const [patientTab, setPatientTab] = useState<PatientTab>('home');
   const [isPatientMenuOpen, setIsPatientMenuOpen] = useState(false);
 
+  // Doctor view mobile drawer & header patient search handoff
+  const [isDoctorMenuOpen, setIsDoctorMenuOpen] = useState(false);
+  const [doctorSearchTarget, setDoctorSearchTarget] = useState<{ patientId: string; nonce: number } | null>(null);
+
   // Drawers
   const [showAiDrawer, setShowAiDrawer] = useState(false);
   const [isAiMinimized, setIsAiMinimized] = useState(false);
@@ -188,11 +193,15 @@ export default function App() {
     );
   }
 
-  // Pending care confirmations count dynamically scoped to the selected patient
+  // Attention-requiring care confirmations count scoped to the selected patient & clinical clock
   const activePatientId = healthStore.getSelectedPatient().id;
+  const simulatedNowMs = healthStore.getSimulatedNow().getTime();
   const pendingConfirmations = healthStore
     .getCareTasks(activePatientId)
-    .filter((t) => t.status === 'staff_recorded_pending_patient').length;
+    .filter((task) => {
+      const meta = getCareVerificationMeta(task, simulatedNowMs);
+      return meta.canConfirm || meta.isExpired || meta.state === 'Disputed' || meta.state === 'Escalated for Review';
+    }).length;
 
   const handleNotificationAction = (item: AppNotification) => {
     setShowNotificationDrawer(false);
@@ -234,6 +243,14 @@ export default function App() {
               onToggleMobileMenu={
                 currentUser.role === 'patient'
                   ? () => setIsPatientMenuOpen((prev) => !prev)
+                  : currentUser.role === 'doctor'
+                  ? () => setIsDoctorMenuOpen((prev) => !prev)
+                  : undefined
+              }
+              onDoctorSelectPatient={
+                currentUser.role === 'doctor'
+                  ? (patientId) =>
+                      setDoctorSearchTarget({ patientId, nonce: Date.now() })
                   : undefined
               }
               unreadCount={unreadCount}
@@ -259,7 +276,11 @@ export default function App() {
 
                 {currentUser.role === 'doctor' && (
                   <PageTransitionWrapper routeKey="role-doctor">
-                    <DoctorDashboard />
+                    <DoctorDashboard
+                      isMobileMenuOpen={isDoctorMenuOpen}
+                      onCloseMobileMenu={() => setIsDoctorMenuOpen(false)}
+                      searchSelectedPatient={doctorSearchTarget}
+                    />
                   </PageTransitionWrapper>
                 )}
 

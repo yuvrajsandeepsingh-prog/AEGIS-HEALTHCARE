@@ -1613,6 +1613,20 @@ class HealthDataStore {
     return this.simulatedTime;
   }
 
+  getSimulatedDate(): string {
+    return this.simulatedDate;
+  }
+
+  getSimulatedNow(): Date {
+    const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(this.simulatedDate)
+      ? this.simulatedDate
+      : '2026-10-10';
+    const match = this.simulatedTime.match(/^(\d{1,2}):(\d{2})/);
+    const hh = match ? match[1].padStart(2, '0') : '09';
+    const mm = match ? match[2] : '30';
+    return new Date(`${safeDate}T${hh}:${mm}:00Z`);
+  }
+
   setSimulatedTime(time: string) {
     this.simulatedTime = time;
     this.notify();

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Patient, Appointment } from '../../types';
 import { healthStore } from '../../services/healthStore';
+import { formatShortClinicalDate } from '../../utils/clinicalDate';
 
 interface DoctorAppointmentsViewProps {
   patients: Patient[];
@@ -56,7 +57,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
   const doctor = healthStore.getCurrentUser();
   const doctorAppointments = healthStore.getDoctorAppointments(doctor.id);
 
-  const todayStr = '2026-10-26';
+  const todayStr = healthStore.getSimulatedDate();
 
   // Summary Metrics (Clearly defined, mutually exclusive/distinct rules)
   const totalCount = doctorAppointments.length;
@@ -250,7 +251,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
             <span className="text-2xl font-black text-slate-900 font-mono tabular-nums">
               {todayCount}
             </span>
-            <span className="text-xs text-teal-800 font-semibold">Oct 26, 2026</span>
+            <span className="text-xs text-teal-800 font-semibold">{formatShortClinicalDate(todayStr)}</span>
           </div>
           <p className="text-[11px] text-slate-500">Appointments scheduled for today</p>
         </div>
