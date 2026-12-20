@@ -42,7 +42,8 @@ import {
   BedStatus,
   ClinicalVitalRecord,
   PatientWellbeingCheckIn,
-  PatientMessage
+  PatientMessage,
+  OperationalStats
 } from '../types';
 import { getCareEventLabel, getShortEventLabel } from '../utils/careFormatters';
 import {
@@ -280,6 +281,9 @@ class HealthDataStore {
   private refundRecords: PatientRefundRecord[] = [...DEMO_REFUNDS];
   private supplierPayables: SupplierPayable[] = [...DEMO_SUPPLIER_PAYABLES];
   private beds: HospitalBed[] = [];
+
+  // Authoritative primary hospital identity (single source of truth)
+  private hospitalName: string = 'St. Jude Metropolitan Medical Center';
 
   // Billing calculation configuration
   private billingPolicy: 'calendar_day' | 'night' | '24_hour' = 'calendar_day';
@@ -835,6 +839,10 @@ class HealthDataStore {
     return this.patients.filter((p) => p.primaryDoctorId === doctorId);
   }
 
+  getPatientsForNurse(nurseId: string): Patient[] {
+    return this.patients.filter((p) => p.assignedNurseId === nurseId);
+  }
+
   getDoctors(): DoctorProfile[] {
     return this.doctors;
   }
@@ -1313,9 +1321,21 @@ class HealthDataStore {
     return newPatient;
   }
 
-  getOperationalStats() {
+  getHospitalName(): string {
+    return this.hospitalName;
+  }
+
+  setHospitalName(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    this.hospitalName = trimmed;
+    this.notify();
+  }
+
+  getOperationalStats(): OperationalStats {
     const totalPatients = this.patients.length;
-    const admittedPatients = this.patients.filter((p) => p.admissionStatus === 'admitted').length;
+    const admittedList = this.patients.filter((p) => p.admissionStatus === 'admitted');
+    const admittedPatients = admittedList.length;
     const dischargedPatients = this.patients.filter((p) => p.admissionStatus === 'post_discharge').length;
     const observationPatients = this.patients.filter((p) => p.admissionStatus === 'observation').length;
     const outpatientPatients = this.patients.filter((p) => p.admissionStatus === 'outpatient').length;
@@ -1324,9 +1344,44 @@ class HealthDataStore {
     const totalNurses = this.nurses.length;
     const verifiedNurses = this.nurses.filter((n) => n.verificationStatus === 'verified').length;
     const totalDepartments = this.departments.length;
+
     const totalBeds = this.beds.length > 0 ? this.beds.length : this.departments.reduce((sum, d) => sum + d.totalBeds, 0);
-    const occupiedBeds = this.beds.length > 0 ? this.beds.filter((b) => b.status === 'occupied').length : admittedPatients;
+    const occupiedBedRecords = this.beds.filter((b) => b.status === 'occupied');
+    const occupiedBeds = this.beds.length > 0 ? occupiedBedRecords.length : 0;
+    const availableBeds = this.beds.filter((b) => b.status === 'available').length;
+    const reservedBeds = this.beds.filter((b) => b.status === 'reserved').length;
+    const cleaningBeds = this.beds.filter((b) => b.status === 'cleaning').length;
+    const outOfServiceBeds = this.beds.filter((b) => b.status === 'out_of_service').length;
+
+    // Strictly calculate bed occupancy from valid active bed assignments
     const bedOccupancyRate = Number(((occupiedBeds / Math.max(1, totalBeds)) * 100).toFixed(1));
+
+    // Reconcile active inpatient encounters against occupied bed assignments
+    const admittedIdSet = new Set(admittedList.map((p) => p.id));
+    const activeAllocatedInpatientIds = new Set<string>();
+    let bedAssignmentConflicts = 0;
+
+    occupiedBedRecords.forEach((bed) => {
+      if (!bed.patientId) {
+        bedAssignmentConflicts += 1;
+        return;
+      }
+      const matched = this.patients.find((p) => p.id === bed.patientId);
+      if (!matched || (matched.admissionStatus !== 'admitted' && matched.admissionStatus !== 'observation')) {
+        bedAssignmentConflicts += 1;
+        return;
+      }
+      if (admittedIdSet.has(bed.patientId)) {
+        activeAllocatedInpatientIds.add(bed.patientId);
+      }
+    });
+
+    const inpatientsWithAllocatedBeds = activeAllocatedInpatientIds.size;
+    const inpatientsAwaitingBedAllocation = Math.max(0, admittedPatients - inpatientsWithAllocatedBeds);
+
+    const missingAssignmentEncounters = admittedList.filter(
+      (p) => !p.primaryDoctorId || !p.assignedNurseId || p.primaryDoctorId === 'usr_doc_pending'
+    ).length;
 
     // Pending credentials
     const pendingDoctorDocs = this.doctors.flatMap((d) => d.documents).filter((doc) => doc.status === 'Pending Review' || doc.status === 'Submitted').length;
@@ -1348,7 +1403,15 @@ class HealthDataStore {
       occupiedBeds,
       bedOccupancyRate,
       pendingCredentialsCount,
-      pendingAdmissionsCount: observationPatients
+      pendingAdmissionsCount: observationPatients,
+      inpatientsWithAllocatedBeds,
+      inpatientsAwaitingBedAllocation,
+      bedAssignmentConflicts,
+      availableBeds,
+      reservedBeds,
+      cleaningBeds,
+      outOfServiceBeds,
+      missingAssignmentEncounters
     };
   }
 
@@ -1364,7 +1427,10 @@ class HealthDataStore {
     return this.getMedications(patientId).filter((m) => m.status === 'active');
   }
 
-  getMARItems(): MARItem[] {
+  getMARItems(patientId?: string): MARItem[] {
+    if (patientId) {
+      return this.marItems.filter((m) => m.patientId === patientId);
+    }
     return this.marItems;
   }
 
@@ -1859,30 +1925,101 @@ class HealthDataStore {
     return newTask;
   }
 
-  // Nurse records completion of a task -> moves to "staff_recorded_pending_patient"
-  recordStaffCareTaskCompletion(taskId: string, outcomeNotes: string) {
+  // Nurse records completion/outcome of a task -> validates authorization & uses shared simulated clock
+  recordStaffCareTaskCompletion(
+    taskId: string,
+    outcomeNotes: string,
+    options?: {
+      outcomeType?: 'completed' | 'partial' | 'patient_refused' | 'deferred';
+      expectedPatientId?: string;
+      expectedEncounterId?: string;
+    }
+  ): { ok: boolean; error?: string } {
     const task = this.careTasks.find((t) => t.id === taskId);
-    if (!task) return;
+    if (!task) {
+      return { ok: false, error: 'Care task not found.' };
+    }
+    if (this.currentUser.role !== 'nurse' && this.currentUser.role !== 'doctor') {
+      return { ok: false, error: 'Only authorized clinical staff may record care task outcomes.' };
+    }
+    if (options?.expectedPatientId && task.patientId !== options.expectedPatientId) {
+      return { ok: false, error: 'Selected patient does not match this care task record.' };
+    }
+    const patient = this.patients.find((p) => p.id === task.patientId);
+    if (!patient) {
+      return { ok: false, error: 'Associated patient record could not be found.' };
+    }
+    if (
+      this.currentUser.role === 'nurse' &&
+      patient.assignedNurseId &&
+      patient.assignedNurseId !== this.currentUser.id &&
+      task.assignedToStaffId !== this.currentUser.id
+    ) {
+      return { ok: false, error: 'You are not authorized to document care for this unassigned patient.' };
+    }
+    if (options?.expectedEncounterId && patient.currentEncounterId !== options.expectedEncounterId) {
+      return { ok: false, error: 'Patient encounter context changed. Please reload the chart and try again.' };
+    }
+    if (
+      task.status === 'patient_confirmed' ||
+      task.status === 'reviewed_by_doctor' ||
+      task.status === 'disputed'
+    ) {
+      return {
+        ok: false,
+        error: 'This task is already confirmed, disputed, or doctor-reviewed and cannot be overwritten.'
+      };
+    }
 
-    const now = new Date();
+    const trimmedNotes = outcomeNotes.trim();
+    if (!trimmedNotes) {
+      return { ok: false, error: 'Clinical outcome notes are required before submission.' };
+    }
+
+    const now = this.getSimulatedNow();
+    const outcomeType = options?.outcomeType || 'completed';
+    const outcomePrefix =
+      outcomeType === 'completed'
+        ? ''
+        : outcomeType === 'partial'
+        ? '[Partially Completed] '
+        : outcomeType === 'patient_refused'
+        ? '[Patient Refused] '
+        : '[Deferred] ';
+
     task.status = 'staff_recorded_pending_patient';
     task.completedAt = now.toISOString();
     task.completedByStaffName = this.currentUser.name;
-    task.staffOutcomeNotes = outcomeNotes;
+    task.staffOutcomeNotes = `${outcomePrefix}${trimmedNotes}`;
 
-    // Set 4-hour confirmation window deadline
+    // Set 4-hour confirmation window deadline from the shared simulated clinical clock
     const deadline = new Date(now.getTime() + 4 * 60 * 60 * 1000);
     task.confirmationDeadline = deadline.toISOString();
 
     const eventLabel = getCareEventLabel(task);
     const shortLabel = getShortEventLabel(task);
 
+    // Log audit record change
+    this.recordChanges.unshift({
+      id: `chg_nur_${Date.now()}`,
+      patientId: task.patientId,
+      fieldName: `Care Task Outcome Recorded · ${task.title}`,
+      previousValue: 'Assigned / In Progress',
+      newValue: `${outcomePrefix || 'Completed — '}Awaiting Patient Confirmation`,
+      changedByUserId: this.currentUser.id,
+      changedByName: this.currentUser.name,
+      role: this.currentUser.role,
+      timestamp: now.toISOString(),
+      clinicalReason: trimmedNotes,
+      encounterId: patient.currentEncounterId
+    });
+
     // Trigger Patient Confirmation Notification with dynamic label
     this.notifications.unshift({
       id: `notif_conf_${Date.now()}`,
       recipientRole: 'patient',
       title: `Action Required: Confirm ${shortLabel}`,
-      message: `${this.currentUser.name} recorded completion of your ${eventLabel} ("${task.title}"). Please verify if this care took place within the 4-hour confirmation window.`,
+      message: `${this.currentUser.name} recorded outcome for your ${eventLabel} ("${task.title}"). Please verify if this care took place within the 4-hour confirmation window.`,
       type: 'care_confirmation_required',
       timestamp: now.toISOString(),
       isRead: false,
@@ -1890,6 +2027,67 @@ class HealthDataStore {
     });
 
     this.notify();
+    return { ok: true };
+  }
+
+  // Nurse documents MAR medication administration with duplicate & patient-context protection
+  recordMARAdministration(params: {
+    marId: string;
+    expectedPatientId: string;
+    status: MARItem['status'];
+    notes: string;
+  }): { ok: boolean; error?: string } {
+    const mar = this.marItems.find((m) => m.id === params.marId);
+    if (!mar) {
+      return { ok: false, error: 'Medication administration record not found.' };
+    }
+    if (this.currentUser.role !== 'nurse' && this.currentUser.role !== 'doctor') {
+      return { ok: false, error: 'Only authorized clinical staff may update MAR records.' };
+    }
+    if (mar.patientId !== params.expectedPatientId) {
+      return { ok: false, error: 'Selected patient does not match this medication record.' };
+    }
+    const patient = this.patients.find((p) => p.id === mar.patientId);
+    if (!patient) {
+      return { ok: false, error: 'Associated patient record not found.' };
+    }
+    if (
+      this.currentUser.role === 'nurse' &&
+      patient.assignedNurseId &&
+      patient.assignedNurseId !== this.currentUser.id
+    ) {
+      return { ok: false, error: 'You are not authorized to administer medication for this patient.' };
+    }
+    if (mar.status === 'administered') {
+      return { ok: false, error: 'This scheduled dose has already been documented as administered.' };
+    }
+
+    const now = this.getSimulatedNow();
+    const previousStatus = mar.status;
+    mar.status = params.status;
+    mar.administeredTime = now.toISOString();
+    mar.administeredByStaffId = this.currentUser.id;
+    mar.administeredByStaffName = this.currentUser.name;
+    if (params.notes.trim()) {
+      mar.notes = params.notes.trim();
+    }
+
+    this.recordChanges.unshift({
+      id: `chg_mar_${Date.now()}`,
+      patientId: mar.patientId,
+      fieldName: `MAR Documentation · ${mar.medicationName}`,
+      previousValue: previousStatus,
+      newValue: `${params.status} at ${now.toISOString()}`,
+      changedByUserId: this.currentUser.id,
+      changedByName: this.currentUser.name,
+      role: this.currentUser.role,
+      timestamp: now.toISOString(),
+      clinicalReason: params.notes.trim() || `MAR status updated to ${params.status}.`,
+      encounterId: patient.currentEncounterId
+    });
+
+    this.notify();
+    return { ok: true };
   }
 
   // Patient confirms or disputes the recorded care task
@@ -2342,12 +2540,19 @@ class HealthDataStore {
     customStart?: string,
     customEnd?: string
   ): FinancialOverviewStats {
-    const todayStr = '2026-10-11';
-    const weekStartStr = '2026-10-05';
-    const monthStartStr = '2026-10-01';
-    const monthEndStr = '2026-10-31';
-    const lastMonthStartStr = '2026-09-01';
-    const lastMonthEndStr = '2026-09-30';
+    // Synchronize financial reporting periods to the shared simulated clinical clock
+    const todayStr = this.getSimulatedDate();
+    const todayDate = new Date(`${todayStr}T12:00:00Z`);
+    const weekStartDate = new Date(todayDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const weekStartStr = weekStartDate.toISOString().slice(0, 10);
+    const yearMonth = todayStr.slice(0, 7);
+    const monthStartStr = `${yearMonth}-01`;
+    const monthEndDate = new Date(Date.UTC(todayDate.getUTCFullYear(), todayDate.getUTCMonth() + 1, 0));
+    const monthEndStr = monthEndDate.toISOString().slice(0, 10);
+    const lastMonthDate = new Date(Date.UTC(todayDate.getUTCFullYear(), todayDate.getUTCMonth() - 1, 1));
+    const lastMonthEndDate = new Date(Date.UTC(todayDate.getUTCFullYear(), todayDate.getUTCMonth(), 0));
+    const lastMonthStartStr = lastMonthDate.toISOString().slice(0, 10);
+    const lastMonthEndStr = lastMonthEndDate.toISOString().slice(0, 10);
 
     const isInPeriod = (dateStr: string) => {
       if (period === 'all_time') return true;

@@ -30,6 +30,7 @@ import {
   PatientAdvanceDeposit,
   PatientRefundRecord
 } from '../../../types';
+import { healthStore } from '../../../services/healthStore';
 
 interface PatientFinancialProfileProps {
   patient: Patient;
@@ -66,7 +67,7 @@ export const PatientFinancialProfile: React.FC<PatientFinancialProfileProps> = (
 
   // Length of stay calculation based on actual stored timestamps and configured billing policy
   const admDate = new Date(patient.admissionDate);
-  const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : new Date('2026-10-11T12:00:00Z');
+  const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : healthStore.getSimulatedNow();
   const diffHours = Math.max(1, (disDate.getTime() - admDate.getTime()) / (1000 * 60 * 60));
   const diffCalendarDays = Math.max(1, Math.ceil(diffHours / 24));
   const billableUnits = billingPolicy === 'night' ? Math.max(1, diffCalendarDays - 1) : diffCalendarDays;
@@ -429,7 +430,7 @@ export const PatientFinancialProfile: React.FC<PatientFinancialProfileProps> = (
             <div className="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-xs text-indigo-900 space-y-1">
               <span className="font-bold block">Hospital Governance Billing Note:</span>
               <p className="text-slate-600 leading-relaxed">
-                St. Jude Metropolitan Medical Center room accruals are reconciled nightly at 00:00 UTC. Discharged encounters transition to final settlement ledger while patient chart remains archived in Clinical Records.
+                {healthStore.getHospitalName()} room accruals are reconciled nightly at 00:00 UTC. Discharged encounters transition to final settlement ledger while patient chart remains archived in Clinical Records.
               </p>
             </div>
           </div>

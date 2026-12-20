@@ -62,20 +62,20 @@ export const CareTeamRosterTab: React.FC<CareTeamRosterTabProps> = ({
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-xs shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#287C73] text-white flex items-center justify-center font-bold text-lg shrink-0">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-semibold text-[#1D1D1F] tracking-tight">
                   Care Team & All Assigned Patients
                 </h2>
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC] tabular-nums">
                   {doctorPatients.length} Authorized Patients
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Authorized clinical caseload for Dr. Alistair Chen across Inpatient Ward 4B, Outpatient Clinic, and Post-Discharge Home Care.
+              <p className="text-xs text-[#626B73] mt-0.5">
+                Authorized clinical caseload for {healthStore.getCurrentUser().name} across inpatient, outpatient, and post-discharge home care.
               </p>
             </div>
           </div>
@@ -196,20 +196,20 @@ export const CareTeamRosterTab: React.FC<CareTeamRosterTabProps> = ({
                   {/* Row 1: Identity & Status Badge */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 font-bold flex items-center justify-center text-sm shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#E7F2EE] text-[#287C73] font-semibold flex items-center justify-center text-sm shrink-0">
                         {patient.name.split(' ').map((n) => n[0]).join('')}
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-bold text-slate-900 text-base">{patient.name}</h3>
-                          <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                          <h3 className="font-semibold text-[#1D1D1F] text-base">{patient.name}</h3>
+                          <span className="text-xs font-mono text-[#626B73] bg-[#F5F5F7] px-2 py-0.5 rounded border border-[#E2E8ED]">
                             {patient.mrn}
                           </span>
-                          <span className="text-xs text-slate-500 font-medium">
+                          <span className="text-xs text-[#626B73] font-medium">
                             {patient.age}y {patient.gender} · Blood: {patient.bloodType}
                           </span>
                         </div>
-                        <p className="text-xs font-semibold text-indigo-950 mt-0.5">
+                        <p className="text-xs font-medium text-[#287C73] mt-0.5">
                           {overviewData.primaryDiagnosis}
                         </p>
                       </div>
@@ -217,19 +217,19 @@ export const CareTeamRosterTab: React.FC<CareTeamRosterTabProps> = ({
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold uppercase flex items-center gap-1.5 ${
+                        className={`px-3 py-1 rounded-md text-xs font-semibold uppercase flex items-center gap-1.5 ${
                           patient.admissionStatus === 'admitted'
-                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                            ? 'bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]'
                             : patient.admissionStatus === 'post_discharge'
-                            ? 'bg-indigo-100 text-indigo-900 border border-indigo-200'
-                            : 'bg-slate-100 text-slate-800 border border-slate-300'
+                            ? 'bg-[#E4EDF8] text-[#2B5B84] border border-[#CBDCEE]'
+                            : 'bg-[#F5F5F7] text-[#626B73] border border-[#E2E8ED]'
                         }`}
                       >
                         <span
                           className={`w-2 h-2 rounded-full ${
                             patient.admissionStatus === 'admitted'
-                              ? 'bg-emerald-600 animate-pulse'
-                              : 'bg-indigo-600'
+                              ? 'bg-[#287C73]'
+                              : 'bg-[#2B5B84]'
                           }`}
                         ></span>
                         <span>
@@ -331,8 +331,9 @@ export const CareTeamRosterTab: React.FC<CareTeamRosterTabProps> = ({
                         Reports ({reports.length})
                       </button>
                       <button
+                        type="button"
                         onClick={() => onSelectPatient(patient.id, 'overview')}
-                        className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs flex items-center gap-1.5 transition-colors"
+                        className="px-4 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <span>Open Patient Chart & Details</span>
                         <ChevronRight className="w-4 h-4" />

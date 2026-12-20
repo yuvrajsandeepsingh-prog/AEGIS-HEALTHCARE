@@ -505,6 +505,15 @@ export interface OperationalStats {
   bedOccupancyRate: number;
   pendingCredentialsCount: number;
   pendingAdmissionsCount: number;
+  // Reconciled bed & assignment exception breakdowns
+  inpatientsWithAllocatedBeds?: number;
+  inpatientsAwaitingBedAllocation?: number;
+  bedAssignmentConflicts?: number;
+  availableBeds?: number;
+  reservedBeds?: number;
+  cleaningBeds?: number;
+  outOfServiceBeds?: number;
+  missingAssignmentEncounters?: number;
 }
 
 export type BedStatus = 'available' | 'occupied' | 'reserved' | 'cleaning' | 'out_of_service';

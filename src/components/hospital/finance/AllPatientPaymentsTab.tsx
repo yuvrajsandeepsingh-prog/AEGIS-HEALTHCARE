@@ -17,6 +17,7 @@ import {
   ArrowDown
 } from 'lucide-react';
 import { Patient, PatientInvoice, FinancialTransaction, PatientRefundRecord } from '../../../types';
+import { healthStore } from '../../../services/healthStore';
 
 interface AllPatientPaymentsTabProps {
   patients: Patient[];
@@ -93,7 +94,7 @@ export const AllPatientPaymentsTab: React.FC<AllPatientPaymentsTabProps> = ({
 
       // Calculate stay days
       const admDate = new Date(patient.admissionDate);
-      const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : new Date('2026-10-11T12:00:00Z');
+      const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : healthStore.getSimulatedNow();
       const diffHours = Math.max(1, (disDate.getTime() - admDate.getTime()) / (1000 * 60 * 60));
       const rawDays = Math.max(1, Math.ceil(diffHours / 24));
       const lengthOfStay = billingPolicy === 'night' ? Math.max(1, rawDays - 1) : rawDays;
@@ -319,7 +320,7 @@ export const AllPatientPaymentsTab: React.FC<AllPatientPaymentsTabProps> = ({
     link.setAttribute('href', encodedUri);
     link.setAttribute(
       'download',
-      `AegisHealth_All_Patient_Payments_${new Date().toISOString().split('T')[0]}.csv`
+      `AegisHealth_All_Patient_Payments_${healthStore.getSimulatedDate()}.csv`
     );
     document.body.appendChild(link);
     link.click();

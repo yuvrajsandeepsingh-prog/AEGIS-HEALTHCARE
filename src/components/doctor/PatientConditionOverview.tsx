@@ -186,10 +186,10 @@ export const PatientConditionOverview: React.FC<PatientConditionOverviewProps> =
         {/* Row 1: Primary Diagnosis & Plain Words */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           {/* Primary Diagnosis */}
-          <div className="lg:col-span-7 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100/90 space-y-1.5">
+          <div className="lg:col-span-7 p-3.5 rounded-xl bg-[#E7F2EE]/55 border border-[#CFE3DC] space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-[10px] uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
-                <Stethoscope className="w-3.5 h-3.5 text-indigo-600" />
+              <span className="font-bold text-[10px] uppercase tracking-wider text-[#287C73] flex items-center gap-1.5">
+                <Stethoscope className="w-3.5 h-3.5 text-[#287C73]" />
                 <span>Primary Diagnosis (Clinical Record)</span>
               </span>
               {overview.isMissingDiagnosis ? (
@@ -198,12 +198,12 @@ export const PatientConditionOverview: React.FC<PatientConditionOverviewProps> =
                   <span>Needs Review</span>
                 </span>
               ) : (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-800 border border-indigo-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white text-[#287C73] border border-[#CFE3DC]">
                   Documented
                 </span>
               )}
             </div>
-            <p className={`text-sm font-bold ${overview.isMissingDiagnosis ? 'text-amber-900 italic' : 'text-slate-900'} leading-snug`}>
+            <p className={`text-sm font-bold ${overview.isMissingDiagnosis ? 'text-amber-900 italic' : 'text-[#1D1D1F]'} leading-snug`}>
               {overview.primaryDiagnosis}
             </p>
           </div>

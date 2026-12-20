@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Patient } from '../../types';
 import { healthStore } from '../../services/healthStore';
+import { formatShortClinicalDate, isAppointmentUpcoming } from '../../utils/clinicalDate';
 
 interface DoctorFollowupsViewProps {
   patients: Patient[];
@@ -79,57 +80,65 @@ export const DoctorFollowupsView: React.FC<DoctorFollowupsViewProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         {filtered.map((patient) => {
+          const simulatedDate = healthStore.getSimulatedDate();
           const appts = healthStore.getAppointments(patient.id);
-          const nextAppt = appts.find((a) => a.status === 'scheduled');
-          const meds = healthStore.getMedications(patient.id);
+          const nextAppt = appts
+            .filter((a) => isAppointmentUpcoming(a, simulatedDate))
+            .sort((a, b) => a.date.localeCompare(b.date))[0];
+          const activeMedsCount = healthStore
+            .getMedications(patient.id)
+            .filter((m) => m.status === 'active').length;
 
           return (
             <div
               key={patient.id}
               onClick={() => onSelectPatient(patient.id, 'overview')}
-              className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3 hover:border-teal-300 transition-all cursor-pointer"
+              className="bg-white p-5 rounded-[20px] border border-[#E2E8ED] space-y-3 hover:border-[#287C73]/50 transition-all cursor-pointer"
             >
-              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-start justify-between gap-2 border-b border-[#E2E8ED] pb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center font-bold shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#E7F2EE] border border-[#CFE3DC] text-[#287C73] flex items-center justify-center font-semibold shrink-0">
                     {patient.name.split(' ').map((n) => n[0]).join('')}
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm">{patient.name}</h4>
-                    <p className="text-[11px] font-mono text-slate-500">MRN: {patient.mrn} · {patient.age}y {patient.gender}</p>
+                    <h4 className="font-semibold text-[#1D1D1F] text-sm">{patient.name}</h4>
+                    <p className="text-[11px] font-mono text-[#626B73]">MRN: {patient.mrn} · {patient.age}y {patient.gender}</p>
                   </div>
                 </div>
 
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-800 border border-indigo-200">
+                <span className="px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]">
                   {patient.admissionStatus === 'post_discharge' ? 'Post-Discharge' : 'Outpatient'}
                 </span>
               </div>
 
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
-                <span className="font-bold text-[10px] uppercase text-slate-400 block">Primary Diagnosis & Setting</span>
-                <p className="font-semibold text-slate-900">{patient.diagnosis}</p>
+              <div className="p-2.5 bg-[#F5F5F7] rounded-xl border border-[#E2E8ED] space-y-1">
+                <span className="font-semibold text-[10px] uppercase text-[#626B73] block">Primary Diagnosis & Setting</span>
+                <p className="font-semibold text-[#1D1D1F]">{patient.diagnosis}</p>
               </div>
 
               {nextAppt ? (
-                <div className="p-2.5 bg-teal-50/60 rounded-xl border border-teal-200 text-teal-950 space-y-0.5">
-                  <span className="font-bold text-[10px] uppercase text-teal-700 block">Next Scheduled Follow-up</span>
-                  <p className="font-bold">{nextAppt.date} at {nextAppt.time}</p>
-                  <p className="text-[11px] text-teal-800">{nextAppt.notes}</p>
+                <div className="p-2.5 bg-[#E7F2EE]/55 rounded-xl border border-[#CFE3DC] text-[#1D1D1F] space-y-0.5">
+                  <span className="font-semibold text-[10px] uppercase text-[#287C73] block">Next Scheduled Follow-up</span>
+                  <p className="font-semibold">{formatShortClinicalDate(nextAppt.date)} at {nextAppt.time}</p>
+                  <p className="text-[11px] text-[#626B73]">{nextAppt.notes}</p>
                 </div>
               ) : (
-                <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-slate-600 text-[11px]">
-                  <span>Routine follow-up milestone in progress</span>
+                <div className="p-2.5 bg-[#F5F5F7] rounded-xl border border-[#E2E8ED] text-[#626B73] text-[11px]">
+                  <span>No upcoming follow-up appointment scheduled</span>
                 </div>
               )}
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-slate-500 font-medium">{meds.length} active prescriptions</span>
+                <span className="text-[11px] text-[#626B73] font-medium tabular-nums">
+                  {activeMedsCount} active prescription{activeMedsCount === 1 ? '' : 's'}
+                </span>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectPatient(patient.id, 'overview');
                   }}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs flex items-center gap-1 shrink-0"
+                  className="px-3 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl text-xs flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                 >
                   <span>Open Chart</span>
                   <ChevronRight className="w-3.5 h-3.5" />

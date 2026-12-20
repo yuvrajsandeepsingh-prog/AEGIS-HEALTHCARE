@@ -34,9 +34,10 @@ interface FinancialOverviewTabProps {
 export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
   onNavigateSubsection
 }) => {
+  const simDate = healthStore.getSimulatedDate();
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'last_month' | 'all_time' | 'custom'>('month');
-  const [customStart, setCustomStart] = useState('2026-10-01');
-  const [customEnd, setCustomEnd] = useState('2026-10-11');
+  const [customStart, setCustomStart] = useState(`${simDate.slice(0, 7)}-01`);
+  const [customEnd, setCustomEnd] = useState(simDate);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
 
   const stats: FinancialOverviewStats = healthStore.getFinancialOverviewStats(period, customStart, customEnd);

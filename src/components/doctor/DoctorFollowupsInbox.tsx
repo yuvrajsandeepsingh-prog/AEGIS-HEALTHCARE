@@ -128,18 +128,18 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
       <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3.5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#E7F2EE] border border-[#CFE3DC] flex items-center justify-center text-[#287C73] shrink-0">
               <MessageSquare className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Doctor Follow-up Inbox</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
-                  5 Assigned Patients
+              <h2 className="text-base font-semibold text-[#1D1D1F] tracking-tight flex items-center gap-2">
+                <span>Patient Conversations</span>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#E7F2EE] text-[#287C73] text-xs font-semibold border border-[#CFE3DC] tabular-nums">
+                  {patients.length} Assigned Patient{patients.length === 1 ? '' : 's'}
                 </span>
               </h2>
-              <p className="text-xs text-slate-500">
-                Centralized messaging roster for reviewing patient queries, symptom updates, and issuing in-chat prescriptions
+              <p className="text-xs text-[#626B73]">
+                Centralized messaging inbox for reviewing patient queries, symptom updates, and issuing in-chat prescriptions
               </p>
             </div>
           </div>
@@ -184,8 +184,8 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                 onClick={() => setFilterMode('all')}
                 className={`flex-1 py-1.5 px-3 rounded-xl transition-all text-center border ${
                   filterMode === 'all'
-                    ? 'bg-indigo-600 text-white border-indigo-600 font-bold shadow-2xs'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-[#287C73] text-white border-[#287C73] font-semibold'
+                    : 'bg-white text-[#626B73] border-[#E2E8ED] hover:bg-[#F5F5F7]'
                 }`}
               >
                 All Conversations ({patients.length})
@@ -235,16 +235,16 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                     onClick={() => setSelectedPatientId(patient.id)}
                     className={`w-full p-4 text-left transition-all flex items-start gap-3 relative ${
                       isSelected
-                        ? 'bg-indigo-50/70 border-l-4 border-l-indigo-600'
-                        : 'hover:bg-slate-50/80'
+                        ? 'bg-[#E7F2EE]/60 border-l-4 border-l-[#287C73]'
+                        : 'hover:bg-[#F5F5F7]/70'
                     }`}
                   >
                     {/* Patient Avatar Initials */}
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-semibold text-xs shrink-0 ${
                         isSelected
-                          ? 'bg-indigo-600 text-white shadow-2xs'
-                          : 'bg-slate-100 border border-slate-200 text-slate-700'
+                          ? 'bg-[#287C73] text-white'
+                          : 'bg-[#F5F5F7] border border-[#E2E8ED] text-[#1D1D1F]'
                       }`}
                     >
                       {patient.name
@@ -279,7 +279,7 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                       {lastMsg ? (
                         <p className="text-[11px] text-slate-600 truncate font-normal pt-0.5">
                           {lastMsg.senderRole === 'doctor' ? (
-                            <strong className="text-indigo-600 font-semibold">You: </strong>
+                            <strong className="text-[#287C73] font-semibold">You: </strong>
                           ) : null}
                           {lastMsg.isPrescriptionCard ? '[Structured Prescription Card]' : lastMsg.text}
                         </p>
@@ -290,7 +290,7 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                       {/* Status Badges */}
                       <div className="flex items-center gap-1.5 pt-1">
                         {unreadCount > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white animate-pulse">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-600 text-white">
                             {unreadCount} New Message{unreadCount > 1 ? 's' : ''}
                           </span>
                         )}
@@ -315,7 +315,7 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
               {/* Conversation Patient Header */}
               <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-2xs shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#287C73] text-white flex items-center justify-center font-semibold text-sm shrink-0">
                     {activePatient.name
                       .split(' ')
                       .map((n) => n[0])
@@ -355,36 +355,36 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
               </div>
 
               {/* Follow-up Context Banner */}
-              <div className="p-4 bg-slate-900 text-slate-100 border-b border-slate-800 space-y-2.5">
+              <div className="p-4 bg-[#F5F5F7]/80 text-[#1D1D1F] border-b border-[#E2E8ED] space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-indigo-400 uppercase text-[10px] tracking-wider font-bold flex items-center gap-1">
+                  <span className="text-[#287C73] uppercase text-[10px] tracking-wider font-semibold flex items-center gap-1">
                     <Activity className="w-3.5 h-3.5" />
-                    Follow-up Clinical Context Banner
+                    Follow-up Clinical Context
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] uppercase font-bold border border-slate-700">
+                  <span className="px-2 py-0.5 rounded-md bg-white text-[#626B73] text-[10px] uppercase font-semibold border border-[#E2E8ED]">
                     {activePatient.admissionStatus.replace(/_/g, ' ')}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 space-y-0.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Primary Diagnosis</span>
-                    <p className="font-bold text-white truncate">{activePatient.diagnosis}</p>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#E2E8ED] space-y-0.5">
+                    <span className="text-[10px] font-semibold text-[#626B73] uppercase block">Primary Diagnosis</span>
+                    <p className="font-semibold text-[#1D1D1F] truncate">{activePatient.diagnosis}</p>
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 space-y-0.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Next Follow-up Consultation</span>
-                    <p className="font-bold text-teal-300 truncate">
+                  <div className="p-2.5 rounded-xl bg-white border border-[#E2E8ED] space-y-0.5">
+                    <span className="text-[10px] font-semibold text-[#626B73] uppercase block">Next Follow-up Consultation</span>
+                    <p className="font-semibold text-[#287C73] truncate">
                       {nextAppt ? `${nextAppt.date} at ${nextAppt.time}` : 'Scheduled Routine Follow-up'}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-indigo-950/60 border border-indigo-800/80 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                <div className="p-2.5 rounded-xl bg-[#E7F2EE]/70 border border-[#CFE3DC] text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-[#287C73] shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold text-indigo-200 block text-[11px]">Outstanding Clinical Task / Focus:</span>
-                    <p className="text-indigo-100 text-[11px] font-medium">{getPatientOutstandingTask(activePatient)}</p>
+                    <span className="font-semibold text-[#287C73] block text-[11px]">Outstanding Clinical Task / Focus:</span>
+                    <p className="text-[#1D1D1F] text-[11px] font-medium">{getPatientOutstandingTask(activePatient)}</p>
                   </div>
                 </div>
               </div>
@@ -453,8 +453,8 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                           <div
                             className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl text-xs leading-relaxed shadow-2xs ${
                               isDoctor
-                                ? 'bg-indigo-600 text-white rounded-br-xs'
-                                : 'bg-white border border-slate-200 text-slate-800 rounded-bl-xs'
+                                ? 'bg-[#287C73] text-white rounded-br-xs'
+                                : 'bg-white border border-[#E2E8ED] text-[#1D1D1F] rounded-bl-xs'
                             }`}
                           >
                             <p className="whitespace-pre-line">{msg.text}</p>
@@ -513,7 +513,7 @@ export const DoctorFollowupsInbox: React.FC<DoctorFollowupsInboxProps> = ({
                   <button
                     type="submit"
                     disabled={!replyText.trim()}
-                    className="px-4 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 shrink-0 transition-colors"
+                    className="px-4 py-3 bg-[#287C73] hover:bg-[#1F655D] disabled:bg-slate-300 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                   >
                     <span>Send</span>
                     <Send className="w-3.5 h-3.5" />

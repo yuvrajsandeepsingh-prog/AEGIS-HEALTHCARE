@@ -20,7 +20,7 @@ interface AdminSettingsViewProps {
 export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onShowToast }) => {
   const currentBillingPolicy = healthStore.getBillingPolicy();
   const [billingRule, setBillingRule] = useState<'calendar_day' | 'night' | '24_hour'>(currentBillingPolicy);
-  const [hospitalName, setHospitalName] = useState('St. Jude Metropolitan Medical Center');
+  const [hospitalName, setHospitalName] = useState(healthStore.getHospitalName());
   const [cmoName, setCmoName] = useState('Dr. Alistair Chen, MD');
   const [adminDirector, setAdminDirector] = useState('Marcus Thorne, MHA');
   const [autoRevokeAccess, setAutoRevokeAccess] = useState(true);
@@ -29,6 +29,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onShowToas
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    healthStore.setHospitalName(hospitalName);
     healthStore.setBillingPolicy(billingRule);
     onShowToast('Administrative & institutional policies updated successfully.');
   };
@@ -207,7 +208,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onShowToas
         <div className="flex justify-end">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-xs"
+            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#287C73] hover:bg-[#216760] text-white font-semibold rounded-xl text-xs transition-colors shadow-xs cursor-pointer"
           >
             <Save className="w-4 h-4" />
             Save Institutional Settings

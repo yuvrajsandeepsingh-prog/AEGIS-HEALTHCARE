@@ -26,6 +26,7 @@ import {
 import { healthStore } from '../../services/healthStore';
 import { UserRole } from '../../types';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { AdminGlobalSearch, AdminSearchActionPayload } from '../hospital/AdminGlobalSearch';
 
 interface HeaderProps {
   onToggleAi: () => void;
@@ -34,6 +35,9 @@ interface HeaderProps {
   onLogout?: () => void;
   onToggleMobileMenu?: () => void;
   onDoctorSelectPatient?: (patientId: string) => void;
+  onNurseSelectPatient?: (patientId: string) => void;
+  onAdminSelectResult?: (payload: AdminSearchActionPayload) => void;
+  onAdminOpenTab?: (tabId: string) => void;
   unreadCount: number;
 }
 
@@ -44,6 +48,9 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onToggleMobileMenu,
   onDoctorSelectPatient,
+  onNurseSelectPatient,
+  onAdminSelectResult,
+  onAdminOpenTab,
   unreadCount
 }) => {
   const currentUser = healthStore.getCurrentUser();
@@ -656,6 +663,600 @@ export const Header: React.FC<HeaderProps> = ({
     );
   }
 
+  // Refined compact Nursing Portal header strictly for Nurse role (matches Physician Portal identically)
+  if (currentUser.role === 'nurse') {
+    const authorizedPatients = healthStore.getPatientsForNurse(currentUser.id);
+    const simulatedDate = healthStore.getSimulatedDate();
+    const nurseProfile = healthStore.getNurseById(currentUser.id);
+    const query = doctorSearchQuery.trim().toLowerCase();
+    const searchMatches = query
+      ? authorizedPatients.filter(
+          (p) =>
+            p.name.toLowerCase().includes(query) ||
+            p.mrn.toLowerCase().includes(query) ||
+            (p.roomNumber || '').toLowerCase().includes(query) ||
+            (p.bedNumber || '').toLowerCase().includes(query)
+        )
+      : authorizedPatients.slice(0, 6);
+    const initials = currentUser.name
+      .replace(/,?\s*RN$/i, '')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('');
+
+    return (
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8ED] text-[#1D1D1F]">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16 gap-3">
+            {/* Left: Mobile Menu + Brand + Nursing Portal */}
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+              {onToggleMobileMenu && (
+                <button
+                  type="button"
+                  onClick={onToggleMobileMenu}
+                  className="lg:hidden inline-flex items-center justify-center w-10 h-10 -ml-1.5 rounded-xl text-[#1D1D1F] hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-label="Open nursing navigation menu"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              )}
+
+              <div className="w-9 h-9 rounded-xl bg-[#287C73] flex items-center justify-center text-white shrink-0">
+                <Activity className="w-5 h-5 stroke-[2.2]" />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-[#1D1D1F] tracking-tight text-lg leading-none">
+                  AegisHealth
+                </span>
+                <span className="hidden sm:inline text-[#E2E8ED] select-none">|</span>
+                <span className="hidden sm:inline text-sm font-medium text-[#626B73]">
+                  Nursing Portal
+                </span>
+              </div>
+            </div>
+
+            {/* Center: Authorized Patient Search (Name, MRN, or Bed Number) */}
+            <div className="hidden md:block relative flex-1 max-w-md mx-2">
+              <Search className="w-4 h-4 text-[#626B73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={doctorSearchQuery}
+                onFocus={() => setShowDoctorSearchResults(true)}
+                onChange={(e) => {
+                  setDoctorSearchQuery(e.target.value);
+                  setShowDoctorSearchResults(true);
+                }}
+                placeholder="Search assigned patients by name, MRN, or bed..."
+                aria-label="Search assigned patients by name, MRN, or bed number"
+                className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#F5F5F7] border border-[#E2E8ED] text-sm text-[#1D1D1F] placeholder:text-[#626B73] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#287C73]/25 focus:border-[#287C73] transition-all"
+              />
+              {doctorSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setDoctorSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#626B73] hover:text-[#1D1D1F] cursor-pointer"
+                  aria-label="Clear patient search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {showDoctorSearchResults && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowDoctorSearchResults(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl border border-[#E2E8ED] shadow-lg p-2 z-50 space-y-1">
+                    <div className="px-2.5 py-1 flex items-center justify-between text-[11px] text-[#626B73] font-medium">
+                      <span>{query ? 'Matching Assigned Patients' : 'Your Assigned Patients'}</span>
+                      <span className="tabular-nums">{searchMatches.length}</span>
+                    </div>
+                    {searchMatches.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-xs text-[#626B73]">
+                        No assigned patient matches "{doctorSearchQuery}".
+                      </div>
+                    ) : (
+                      searchMatches.map((patient) => (
+                        <button
+                          key={patient.id}
+                          type="button"
+                          onClick={() => {
+                            setShowDoctorSearchResults(false);
+                            setDoctorSearchQuery('');
+                            onNurseSelectPatient?.(patient.id);
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl hover:bg-[#E7F2EE]/70 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#1D1D1F] truncate">{patient.name}</p>
+                            <p className="text-[11px] text-[#626B73] font-mono truncate">
+                              {patient.mrn.replace(/^#+/, '')} ·{' '}
+                              {patient.admissionStatus === 'admitted'
+                                ? patient.bedNumber || patient.roomNumber || 'Inpatient'
+                                : 'Home Care'}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-medium text-[#287C73] shrink-0">Open</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Right: Demo Tools + Language + Notifications + Nurse Profile */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Collapsible Demo Tools Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDemoTools((prev) => !prev);
+                    setShowUserMenu(false);
+                    setShowDoctorSearchResults(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE]/70 text-xs font-medium text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showDemoTools}
+                  aria-label="Open Demo Tools"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#287C73]" />
+                  <span className="hidden xl:inline">Demo Tools</span>
+                  <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-[#626B73]">
+                    {simulatedTime}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showDemoTools && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowDemoTools(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3 z-50 space-y-3">
+                      <div className="flex items-center justify-between px-1">
+                        <div>
+                          <p className="text-xs font-semibold text-[#1D1D1F]">Demo Environment</p>
+                          <p className="text-[11px] text-[#626B73] tabular-nums">
+                            Clinical date: {simulatedDate}
+                          </p>
+                        </div>
+                        <span className="font-mono tabular-nums text-xs font-semibold text-[#287C73] bg-[#E7F2EE] px-2 py-0.5 rounded-md">
+                          {simulatedTime}
+                        </span>
+                      </div>
+
+                      <div className="border-t border-[#E2E8ED] pt-2.5 space-y-1">
+                        <div className="px-1 pb-1 text-[11px] font-medium text-[#626B73] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#287C73]" />
+                          <span>Simulated Clinical Clock</span>
+                        </div>
+                        {timePresets.map((preset) => {
+                          const isActive = simulatedTime === preset.time;
+                          return (
+                            <button
+                              key={preset.time}
+                              type="button"
+                              onClick={() => {
+                                healthStore.setSimulatedTime(preset.time);
+                                setShowDemoTools(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#E7F2EE] text-[#287C73] font-semibold'
+                                  : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                              }`}
+                            >
+                              <span>{preset.label}</span>
+                              {isActive && <CheckCircle2 className="w-3.5 h-3.5 text-[#287C73] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {onToggleQaPanel && (
+                        <div className="border-t border-[#E2E8ED] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowDemoTools(false);
+                              onToggleQaPanel();
+                            }}
+                            className="w-full py-2.5 px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <FlaskConical className="w-4 h-4 text-[#287C73]" />
+                            <span>Open Demo QA Tools</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Language Switcher */}
+              <div className="hidden sm:block">
+                <LanguageSwitcher variant="header" />
+              </div>
+
+              {/* Notifications Bell */}
+              <button
+                type="button"
+                onClick={onToggleNotifications}
+                className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#626B73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white ring-2 ring-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {/* Nurse Profile Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu((prev) => !prev);
+                    setShowDemoTools(false);
+                    setShowDoctorSearchResults(false);
+                  }}
+                  className="inline-flex items-center gap-2 h-10 pl-1.5 pr-2.5 rounded-xl border border-[#E2E8ED] bg-white hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showUserMenu}
+                  aria-label="Nurse profile menu"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#287C73] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                    {initials}
+                  </span>
+                  <span className="hidden lg:inline text-sm font-medium text-[#1D1D1F] max-w-[140px] truncate">
+                    {currentUser.name}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showUserMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowUserMenu(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3.5 z-50 text-left space-y-3">
+                      <div className="flex items-center gap-3 pb-3 border-b border-[#E2E8ED]">
+                        <div className="w-10 h-10 rounded-xl bg-[#287C73] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#1D1D1F] truncate">{currentUser.name}</p>
+                          <p className="text-xs text-[#626B73] truncate">
+                            {nurseProfile?.designation || 'Registered Nurse (RN)'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Ward</span>
+                          <span className="font-medium text-[#1D1D1F] text-right truncate max-w-[180px]">
+                            {nurseProfile?.ward || currentUser.department || 'Ward 4B'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Station</span>
+                          <span className="font-medium text-[#1D1D1F] text-right">
+                            {nurseProfile?.nursingStation || 'Central Station'}
+                          </span>
+                        </div>
+                        {(currentUser.licenseNumber || nurseProfile?.licenseNumber) && (
+                          <div className="flex justify-between gap-3">
+                            <span className="text-[#626B73]">License</span>
+                            <span className="font-mono font-semibold text-[#287C73]">
+                              {currentUser.licenseNumber || nurseProfile?.licenseNumber}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Auth Method</span>
+                          <span className="font-medium text-[#1D1D1F]">
+                            {currentSession?.authMethod === 'biometric' ? 'Biometric Passkey' : 'Password'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:hidden pt-2 border-t border-[#E2E8ED]">
+                        <LanguageSwitcher variant="dashboard" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
+  // Refined compact Administration Portal header strictly for management role
+  if (currentUser.role === 'management') {
+    const simulatedDate = healthStore.getSimulatedDate();
+    const hospitalName = healthStore.getHospitalName();
+    const initials = currentUser.name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('');
+
+    return (
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8ED] text-[#1D1D1F]">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16 gap-3">
+            {/* Left: Mobile Menu + Brand + Administration Portal */}
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+              {onToggleMobileMenu && (
+                <button
+                  type="button"
+                  onClick={onToggleMobileMenu}
+                  className="lg:hidden inline-flex items-center justify-center w-10 h-10 -ml-1.5 rounded-xl text-[#1D1D1F] hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-label="Open administration navigation menu"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              )}
+
+              <div className="w-9 h-9 rounded-xl bg-[#287C73] flex items-center justify-center text-white shrink-0">
+                <Activity className="w-5 h-5 stroke-[2.2]" />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-[#1D1D1F] tracking-tight text-lg leading-none">
+                  AegisHealth
+                </span>
+                <span className="hidden sm:inline text-[#E2E8ED] select-none">|</span>
+                <span className="hidden sm:inline text-sm font-medium text-[#626B73]">
+                  Administration Portal
+                </span>
+              </div>
+            </div>
+
+            {/* Center: Categorized Global Administrative Search */}
+            <div className="hidden md:flex flex-1 justify-center max-w-lg mx-2">
+              <AdminGlobalSearch
+                onSelectResult={(payload) => onAdminSelectResult?.(payload)}
+              />
+            </div>
+
+            {/* Right: Demo Tools + Simulated Clock + Language + Notifications + Admin Profile */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDemoTools((prev) => !prev);
+                    setShowUserMenu(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE]/70 text-xs font-medium text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showDemoTools}
+                  aria-label="Open Demo Tools and simulated clinical clock"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#287C73]" />
+                  <span className="hidden xl:inline">Demo Tools</span>
+                  <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-[#626B73]">
+                    {simulatedTime}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showDemoTools && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowDemoTools(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3 z-50 space-y-3">
+                      <div className="flex items-center justify-between px-1">
+                        <div>
+                          <p className="text-xs font-semibold text-[#1D1D1F]">Demo Environment</p>
+                          <p className="text-[11px] text-[#626B73] tabular-nums">
+                            Clinical date: {simulatedDate}
+                          </p>
+                        </div>
+                        <span className="font-mono tabular-nums text-xs font-semibold text-[#287C73] bg-[#E7F2EE] px-2 py-0.5 rounded-md">
+                          {simulatedTime}
+                        </span>
+                      </div>
+
+                      <div className="border-t border-[#E2E8ED] pt-2.5 space-y-1">
+                        <div className="px-1 pb-1 text-[11px] font-medium text-[#626B73] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#287C73]" />
+                          <span>Simulated Clinical Clock</span>
+                        </div>
+                        {timePresets.map((preset) => {
+                          const isActive = simulatedTime === preset.time;
+                          return (
+                            <button
+                              key={preset.time}
+                              type="button"
+                              onClick={() => {
+                                healthStore.setSimulatedTime(preset.time);
+                                setShowDemoTools(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#E7F2EE] text-[#287C73] font-semibold'
+                                  : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                              }`}
+                            >
+                              <span>{preset.label}</span>
+                              {isActive && <CheckCircle2 className="w-3.5 h-3.5 text-[#287C73] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {onToggleQaPanel && (
+                        <div className="border-t border-[#E2E8ED] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowDemoTools(false);
+                              onToggleQaPanel();
+                            }}
+                            className="w-full py-2.5 px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <FlaskConical className="w-4 h-4 text-[#287C73]" />
+                            <span>Open Demo QA Tools</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="hidden sm:block">
+                <LanguageSwitcher variant="header" />
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleNotifications}
+                className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#626B73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white ring-2 ring-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu((prev) => !prev);
+                    setShowDemoTools(false);
+                  }}
+                  className="inline-flex items-center gap-2 h-10 pl-1.5 pr-2.5 rounded-xl border border-[#E2E8ED] bg-white hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showUserMenu}
+                  aria-label="Administrator profile menu"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#287C73] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                    {initials}
+                  </span>
+                  <span className="hidden lg:inline text-sm font-medium text-[#1D1D1F] max-w-[140px] truncate">
+                    {currentUser.name}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showUserMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowUserMenu(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3.5 z-50 text-left space-y-3">
+                      <div className="flex items-center gap-3 pb-3 border-b border-[#E2E8ED]">
+                        <div className="w-10 h-10 rounded-xl bg-[#287C73] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#1D1D1F] truncate">{currentUser.name}</p>
+                          <p className="text-xs text-[#626B73] truncate">
+                            {currentUser.title || 'Hospital Operations Administrator'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Facility</span>
+                          <span className="font-medium text-[#1D1D1F] text-right truncate max-w-[180px]">
+                            {hospitalName}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Access Scope</span>
+                          <span className="font-medium text-[#1E5E57]">Administration</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Auth Method</span>
+                          <span className="font-medium text-[#1D1D1F]">
+                            {currentSession?.authMethod === 'biometric' ? 'Biometric Passkey' : 'Password'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            onAdminOpenTab?.('admin_profile');
+                          }}
+                          className="py-2 px-2.5 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE]/70 text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                        >
+                          Admin Profile
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUserMenu(false);
+                            onAdminOpenTab?.('admin_settings');
+                          }}
+                          className="py-2 px-2.5 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE]/70 text-xs font-medium text-[#1D1D1F] cursor-pointer"
+                        >
+                          Settings
+                        </button>
+                      </div>
+
+                      <div className="sm:hidden pt-2 border-t border-[#E2E8ED]">
+                        <LanguageSwitcher variant="dashboard" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="sticky top-0 z-40 bg-[#FFFFFF]/88 backdrop-blur-xl border-b border-[#E2E8ED] text-[#1D1D1F] shadow-[0_4px_20px_-8px_rgba(29,29,31,0.08)] transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -783,11 +1384,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 mb-2 space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                          currentUser.role === 'nurse'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}>
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs bg-amber-100 text-amber-800">
                           {currentUser.name.charAt(0)}
                         </div>
                         <div>

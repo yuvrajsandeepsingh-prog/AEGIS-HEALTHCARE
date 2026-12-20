@@ -65,6 +65,9 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
   const currentSession = healthStore.getCurrentSession();
   const effectiveRole: UserRole = userRole || currentSession?.user.role || 'patient';
   const effectivePatientId = patientId || activePatient.id;
+  const effectivePatient =
+    healthStore.getPatients().find((p) => p.id === effectivePatientId) || activePatient;
+  const normalizedMrn = (effectivePatient.mrn || '').replace(/^#+/, '');
 
   // Build authorized timeline events
   const timelineItems = useMemo(() => {
@@ -250,20 +253,26 @@ export const SmartCareTimeline: React.FC<SmartCareTimelineProps> = ({
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200/80 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-stone-500 mb-1">
-              <span className="font-semibold text-teal-800">{t('timeline.title', 'Smart Care Timeline')}</span>
-              <span>·</span>
-              <span>MRN #{activePatient.mrn}</span>
-              <span>·</span>
-              <span className="text-stone-700 font-medium">Post-Op Day 4</span>
+            <div className="flex items-center flex-wrap gap-2 text-xs text-[#626B73] mb-1">
+              <span className="font-semibold text-[#287C73]">Longitudinal Record</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">MRN #{normalizedMrn}</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#1D1D1F] font-medium capitalize">
+                {effectivePatient.admissionStatus === 'admitted'
+                  ? `Inpatient${effectivePatient.roomNumber ? ` · ${effectivePatient.roomNumber}` : ''}`
+                  : effectivePatient.admissionStatus === 'post_discharge'
+                  ? 'Post-Discharge Home Care'
+                  : effectivePatient.admissionStatus.replace(/_/g, ' ')}
+              </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 flex items-center gap-2.5">
-              <span>{t('timeline.title', 'Patient Longitudinal Care Timeline')}</span>
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#1D1D1F] flex items-center flex-wrap gap-2.5">
+              <span>{t('timeline.title', 'Smart Care Timeline')}</span>
+              <span className="text-xs font-medium px-2.5 py-0.5 rounded-md bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]">
                 {t('common.verified', 'Verified Clinical History')}
               </span>
             </h2>
-            <p className="text-xs sm:text-sm text-stone-600 mt-1 max-w-3xl">
+            <p className="text-xs sm:text-sm text-[#626B73] mt-1 max-w-3xl">
               {t('timeline.subtitle', 'A complete, chronological overview of hospital admissions, diagnostic reports, medication administration, doctor appointments, and daily recovery progress.')}
             </p>
           </div>

@@ -49,15 +49,14 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
   const [declineModalAppt, setDeclineModalAppt] = useState<Appointment | null>(null);
   const [declineReason, setDeclineReason] = useState('');
 
-  const [rescheduleModalAppt, setRescheduleModalAppt] = useState<Appointment | null>(null);
-  const [newRescheduleDate, setNewRescheduleDate] = useState('2026-10-28');
-  const [newRescheduleTime, setNewRescheduleTime] = useState('10:00 AM');
-  const [rescheduleNotes, setRescheduleNotes] = useState('');
-
   const doctor = healthStore.getCurrentUser();
   const doctorAppointments = healthStore.getDoctorAppointments(doctor.id);
-
   const todayStr = healthStore.getSimulatedDate();
+
+  const [rescheduleModalAppt, setRescheduleModalAppt] = useState<Appointment | null>(null);
+  const [newRescheduleDate, setNewRescheduleDate] = useState(todayStr);
+  const [newRescheduleTime, setNewRescheduleTime] = useState('10:00 AM');
+  const [rescheduleNotes, setRescheduleNotes] = useState('');
 
   // Summary Metrics (Clearly defined, mutually exclusive/distinct rules)
   const totalCount = doctorAppointments.length;
@@ -150,28 +149,29 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Header Banner */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+      <div className="bg-white p-6 rounded-[20px] border border-[#E2E8ED] space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#E7F2EE] border border-[#CFE3DC] flex items-center justify-center text-[#287C73] shrink-0">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                Doctor Appointments & Consultation Management
+              <h2 className="text-lg font-semibold text-[#1D1D1F] tracking-tight">
+                Appointments & Consultation Management
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Manage surgical consultations, post-discharge wound checks, and inpatient ward check-ins for Dr. Alistair Chen
+              <p className="text-xs text-[#626B73] mt-0.5">
+                Manage surgical consultations, post-discharge wound checks, and inpatient check-ins for {doctor.name}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-xs font-semibold border border-[#E2E8ED] transition-colors cursor-pointer"
             >
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600" />
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#287C73]" />
               <span>Sort: Date ({sortOrder.toUpperCase()})</span>
             </button>
           </div>
@@ -186,7 +186,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Total Appointments
             </span>
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
+            <div className="w-8 h-8 rounded-xl bg-[#E7F2EE] border border-[#CFE3DC] flex items-center justify-center text-[#287C73]">
               <Calendar className="w-4 h-4" />
             </div>
           </div>
@@ -359,7 +359,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
                             {patient ? patient.name.split(' ').map((n) => n[0]).join('') : 'PT'}
                           </div>
                           <div>
-                            <span className="font-bold text-slate-900 block hover:text-indigo-600 transition-colors">
+                            <span className="font-bold text-slate-900 block hover:text-[#287C73] transition-colors">
                               {patient ? patient.name : 'Patient Record'}
                             </span>
                             <span className="text-[11px] font-mono text-slate-500">
@@ -373,7 +373,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
                       <td className="py-3.5 px-4">
                         <div className="space-y-0.5">
                           <span className="font-bold text-slate-900 block font-mono">{appt.date}</span>
-                          <span className="text-[11px] text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 inline-block">
+                          <span className="text-[11px] text-[#287C73] font-semibold bg-[#E7F2EE] px-2 py-0.5 rounded border border-[#CFE3DC] inline-block">
                             {appt.time}
                           </span>
                         </div>
@@ -507,7 +507,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
                   )}
                   <button
                     onClick={() => setSelectedAppointmentModal(appt)}
-                    className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-semibold shadow-2xs"
+                    className="px-3 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white rounded-lg text-xs font-semibold shadow-2xs"
                   >
                     View Details
                   </button>
@@ -524,7 +524,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-slate-200 animate-in fade-in">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]">
                   APPOINTMENT DETAILS
                 </span>
                 <h3 className="font-bold text-slate-900 text-base mt-1">
@@ -576,7 +576,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
                     setSelectedAppointmentModal(null);
                     onSelectPatient(pid, 'overview');
                   }}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs shadow-2xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl text-xs shadow-2xs flex items-center gap-1.5"
                 >
                   <FileText className="w-4 h-4" />
                   <span>Open Full Patient Chart</span>
@@ -696,7 +696,7 @@ export const DoctorAppointmentsView: React.FC<DoctorAppointmentsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-xs"
+                  className="px-4 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl shadow-xs"
                 >
                   Save & Reschedule
                 </button>

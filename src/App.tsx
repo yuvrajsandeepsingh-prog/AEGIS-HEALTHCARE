@@ -168,6 +168,19 @@ export default function App() {
   const [isDoctorMenuOpen, setIsDoctorMenuOpen] = useState(false);
   const [doctorSearchTarget, setDoctorSearchTarget] = useState<{ patientId: string; nonce: number } | null>(null);
 
+  // Nurse view mobile drawer & header patient search handoff
+  const [isNurseMenuOpen, setIsNurseMenuOpen] = useState(false);
+  const [nurseSearchTarget, setNurseSearchTarget] = useState<{ patientId: string; nonce: number } | null>(null);
+
+  // Admin view mobile drawer & header global search / tab handoff
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
+  const [adminNavTarget, setAdminNavTarget] = useState<{
+    tabId: string;
+    doctorId?: string;
+    nurseId?: string;
+    nonce: number;
+  } | null>(null);
+
   // Drawers
   const [showAiDrawer, setShowAiDrawer] = useState(false);
   const [isAiMinimized, setIsAiMinimized] = useState(false);
@@ -245,12 +258,38 @@ export default function App() {
                   ? () => setIsPatientMenuOpen((prev) => !prev)
                   : currentUser.role === 'doctor'
                   ? () => setIsDoctorMenuOpen((prev) => !prev)
+                  : currentUser.role === 'nurse'
+                  ? () => setIsNurseMenuOpen((prev) => !prev)
+                  : currentUser.role === 'management'
+                  ? () => setIsAdminMenuOpen((prev) => !prev)
                   : undefined
               }
               onDoctorSelectPatient={
                 currentUser.role === 'doctor'
                   ? (patientId) =>
                       setDoctorSearchTarget({ patientId, nonce: Date.now() })
+                  : undefined
+              }
+              onNurseSelectPatient={
+                currentUser.role === 'nurse'
+                  ? (patientId) =>
+                      setNurseSearchTarget({ patientId, nonce: Date.now() })
+                  : undefined
+              }
+              onAdminSelectResult={
+                currentUser.role === 'management'
+                  ? (payload) =>
+                      setAdminNavTarget({
+                        tabId: payload.tabId,
+                        doctorId: payload.doctorId,
+                        nurseId: payload.nurseId,
+                        nonce: Date.now()
+                      })
+                  : undefined
+              }
+              onAdminOpenTab={
+                currentUser.role === 'management'
+                  ? (tabId) => setAdminNavTarget({ tabId, nonce: Date.now() })
                   : undefined
               }
               unreadCount={unreadCount}
@@ -285,14 +324,23 @@ export default function App() {
                 )}
 
                 {currentUser.role === 'nurse' && (
-                  <PageTransitionWrapper routeKey="role-nurse" className="p-4 sm:p-6 lg:p-8">
-                    <NurseDashboard />
+                  <PageTransitionWrapper routeKey="role-nurse">
+                    <NurseDashboard
+                      isMobileMenuOpen={isNurseMenuOpen}
+                      onCloseMobileMenu={() => setIsNurseMenuOpen(false)}
+                      searchSelectedPatient={nurseSearchTarget}
+                      onOpenNotifications={() => setShowNotificationDrawer(true)}
+                    />
                   </PageTransitionWrapper>
                 )}
 
                 {currentUser.role === 'management' && (
-                  <PageTransitionWrapper routeKey="role-management" className="p-4 sm:p-6 lg:p-8">
-                    <HospitalManagementDashboard />
+                  <PageTransitionWrapper routeKey="role-management">
+                    <HospitalManagementDashboard
+                      isMobileMenuOpen={isAdminMenuOpen}
+                      onCloseMobileMenu={() => setIsAdminMenuOpen(false)}
+                      navTarget={adminNavTarget}
+                    />
                   </PageTransitionWrapper>
                 )}
               </AnimatePresence>

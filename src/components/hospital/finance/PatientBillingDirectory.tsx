@@ -14,6 +14,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { Patient, PatientInvoice } from '../../../types';
+import { healthStore } from '../../../services/healthStore';
 
 interface PatientBillingDirectoryProps {
   patients: Patient[];
@@ -87,7 +88,7 @@ export const PatientBillingDirectory: React.FC<PatientBillingDirectoryProps> = (
     const rows = filteredPatients.map((p) => {
       const inv = invoiceMap.get(p.id);
       const admDate = new Date(p.admissionDate);
-      const disDate = p.dischargeDate ? new Date(p.dischargeDate) : new Date('2026-10-11T12:00:00Z');
+      const disDate = p.dischargeDate ? new Date(p.dischargeDate) : healthStore.getSimulatedNow();
       const stayDays = Math.max(1, Math.ceil((disDate.getTime() - admDate.getTime()) / (1000 * 60 * 60 * 24)));
       return [
         p.id,
@@ -112,7 +113,7 @@ export const PatientBillingDirectory: React.FC<PatientBillingDirectoryProps> = (
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `AegisHealth_Patient_Billing_Directory_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `AegisHealth_Patient_Billing_Directory_${healthStore.getSimulatedDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -212,7 +213,7 @@ export const PatientBillingDirectory: React.FC<PatientBillingDirectoryProps> = (
               {paginatedPatients.map((patient) => {
                 const inv = invoiceMap.get(patient.id);
                 const admDate = new Date(patient.admissionDate);
-                const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : new Date('2026-10-11T12:00:00Z');
+                const disDate = patient.dischargeDate ? new Date(patient.dischargeDate) : healthStore.getSimulatedNow();
                 const diffDays = Math.max(1, Math.ceil((disDate.getTime() - admDate.getTime()) / (1000 * 60 * 60 * 24)));
                 const billableDays = billingPolicy === 'night' ? Math.max(1, diffDays - 1) : diffDays;
 

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown
 } from 'lucide-react';
+import { healthStore } from '../../../services/healthStore';
 
 export type DateFilterPeriod =
   | 'today'
@@ -32,19 +33,27 @@ export const FinancialDateFilter: React.FC<FinancialDateFilterProps> = ({
   customEnd,
   onFilterChange
 }) => {
+  const simDate = healthStore.getSimulatedDate();
+  const simDateObj = new Date(`${simDate}T12:00:00Z`);
+  const yesterdayObj = new Date(simDateObj.getTime() - 24 * 60 * 60 * 1000);
+  const weekStartObj = new Date(simDateObj.getTime() - 6 * 24 * 60 * 60 * 1000);
+  const fmtShort = (d: Date) =>
+    new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(d);
+  const defaultMonthStart = `${simDate.slice(0, 7)}-01`;
+
   const [showCustomModal, setShowCustomModal] = useState(false);
-  const [startDate, setStartDate] = useState(customStart || '2026-10-01');
-  const [endDate, setEndDate] = useState(customEnd || '2026-10-11');
+  const [startDate, setStartDate] = useState(customStart || defaultMonthStart);
+  const [endDate, setEndDate] = useState(customEnd || simDate);
 
   const options: Array<{ id: DateFilterPeriod; label: string; badge?: string }> = [
-    { id: 'today', label: 'Today', badge: '11 Oct' },
-    { id: 'yesterday', label: 'Yesterday', badge: '10 Oct' },
-    { id: 'week', label: 'This Week', badge: '05–11 Oct' },
-    { id: 'last_week', label: 'Last Week', badge: '28 Sep–04 Oct' },
+    { id: 'today', label: 'Today', badge: fmtShort(simDateObj) },
+    { id: 'yesterday', label: 'Yesterday', badge: fmtShort(yesterdayObj) },
+    { id: 'week', label: 'This Week', badge: `${fmtShort(weekStartObj)}–${fmtShort(simDateObj)}` },
+    { id: 'last_week', label: 'Last Week' },
     { id: 'month', label: 'This Month', badge: 'Oct 2026' },
     { id: 'last_month', label: 'Last Month', badge: 'Sep 2026' },
     { id: 'quarter', label: 'This Q4', badge: 'Oct–Dec' },
-    { id: 'year', label: 'This Year', badge: '2026' },
+    { id: 'year', label: 'This Year', badge: simDate.slice(0, 4) },
     { id: 'all', label: 'All Time' },
     { id: 'custom', label: 'Custom Range' }
   ];
