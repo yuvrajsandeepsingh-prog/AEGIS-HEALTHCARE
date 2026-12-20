@@ -109,41 +109,40 @@ const CURATED_THOUGHTS: DailyThought[] = [
   }
 ];
 
-export const ThoughtOfTheDay: React.FC<ThoughtOfTheDayProps> = ({ patientName = 'David' }) => {
+export const ThoughtOfTheDay: React.FC<ThoughtOfTheDayProps> = ({ patientName = 'Patient' }) => {
   const { t, language } = useLanguage();
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   // Deterministic daily selection based on local calendar date
   const today = new Date();
-  const dateKey = today.toLocaleDateString('en-CA'); // YYYY-MM-DD format
+  const dateKey = today.toLocaleDateString('en-CA');
   const formattedDisplayDate = today.toLocaleDateString(language === 'hi' ? 'hi-IN' : 'en-US', {
     weekday: 'long',
     month: 'short',
     day: 'numeric'
   });
 
-  // Calculate deterministic index using the date string
   const dateHash = dateKey.split('-').reduce((acc, part) => acc * 31 + parseInt(part, 10), 0);
   const thoughtIndex = Math.abs(dateHash) % CURATED_THOUGHTS.length;
   const todayThought = CURATED_THOUGHTS[thoughtIndex];
 
-  // Remember minimization preference for today in localStorage
+  // Remember expanded/collapsed preference in localStorage (defaults collapsed so health info stays primary)
   useEffect(() => {
     try {
-      const storedPref = localStorage.getItem(`aegis_thought_minimized_${dateKey}`);
+      const storedPref = localStorage.getItem('aegis_thought_expanded');
       if (storedPref === 'true') {
-        setIsMinimized(true);
+        setIsExpanded(true);
       }
     } catch {
       // ignore storage access issues
     }
-  }, [dateKey]);
+  }, []);
 
-  const toggleMinimize = () => {
-    const nextState = !isMinimized;
-    setIsMinimized(nextState);
+  const toggleExpanded = () => {
+    const nextState = !isExpanded;
+    setIsExpanded(nextState);
     try {
-      localStorage.setItem(`aegis_thought_minimized_${dateKey}`, String(nextState));
+      localStorage.setItem('aegis_thought_expanded', String(nextState));
     } catch {
       // ignore
     }
@@ -152,16 +151,16 @@ export const ThoughtOfTheDay: React.FC<ThoughtOfTheDayProps> = ({ patientName = 
   const renderIcon = () => {
     switch (todayThought.icon) {
       case 'sun':
-        return <Sun className="w-5 h-5 text-amber-600 animate-spin-slow" />;
+        return <Sun className="w-4 h-4 text-[#287C73]" />;
       case 'heart':
-        return <Heart className="w-5 h-5 text-rose-500" />;
+        return <Heart className="w-4 h-4 text-[#287C73]" />;
       case 'leaf':
-        return <Leaf className="w-5 h-5 text-emerald-600" />;
+        return <Leaf className="w-4 h-4 text-[#287C73]" />;
       case 'coffee':
-        return <Coffee className="w-5 h-5 text-amber-700" />;
+        return <Coffee className="w-4 h-4 text-[#287C73]" />;
       case 'sparkles':
       default:
-        return <Sparkles className="w-5 h-5 text-teal-600" />;
+        return <Sparkles className="w-4 h-4 text-[#287C73]" />;
     }
   };
 
@@ -171,71 +170,54 @@ export const ThoughtOfTheDay: React.FC<ThoughtOfTheDayProps> = ({ patientName = 
 
   return (
     <aside
-      aria-label="Thought of the Day for Patient Recovery"
-      className="relative overflow-hidden rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/90 via-orange-50/40 to-teal-50/50 p-4 sm:p-5 shadow-xs transition-all duration-300"
+      aria-label="Thought of the Day"
+      className="rounded-[20px] border border-[#E2E8ED] bg-[#FFFFFF] px-5 py-4 transition-colors"
     >
-      {/* Decorative subtle ambient backdrop glow */}
-      <div
-        className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute -left-10 -bottom-10 h-32 w-32 rounded-full bg-teal-300/15 blur-2xl"
-        aria-hidden="true"
-      />
-
-      <div className="relative z-10 flex flex-col gap-3">
-        {/* Top Header Row */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/90 shadow-2xs border border-amber-200/60">
-              {renderIcon()}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7F2EE]">
+            {renderIcon()}
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-[#287C73]">
+                {t('thought.title', 'Thought of the Day')}
+              </span>
+              <span className="text-xs text-[#626B73]">{formattedDisplayDate}</span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                  {t('thought.title', 'Thought of the Day')}
-                </span>
-                <span className="inline-block h-1 w-1 rounded-full bg-amber-400" />
-                <span className="text-[11px] font-medium text-slate-500">
-                  {formattedDisplayDate}
-                </span>
-              </div>
-              <p className="text-xs font-semibold text-slate-700">
-                {language === 'hi'
-                  ? `डेविड के स्वास्थ्य लाभ और रिकवरी के लिए प्रेरणा`
-                  : `Daily encouragement for ${patientName}'s recovery`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/80 text-amber-900 border border-amber-200/80">
-              {currentTheme}
-            </span>
-            <button
-              onClick={toggleMinimize}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/80 transition-colors"
-              title={isMinimized ? t('thought.show', 'Expand Thought of the Day') : t('thought.minimize', 'Collapse Thought of the Day')}
-              aria-label={isMinimized ? t('thought.show', 'Expand Thought of the Day') : t('thought.minimize', 'Collapse Thought of the Day')}
-            >
-              {isMinimized ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-            </button>
+            {!isExpanded && (
+              <p className="text-sm text-[#1D1D1F] truncate">“{currentQuote}”</p>
+            )}
           </div>
         </div>
 
-        {/* Thought Body */}
-        {!isMinimized && (
-          <div className="pt-1 text-slate-800 space-y-1.5 animate-in fade-in duration-200">
-            <blockquote className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight leading-snug">
-              “{currentQuote}”
-            </blockquote>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-3xl">
-              {currentReflection}
-            </p>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          aria-expanded={isExpanded}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#626B73] hover:text-[#287C73] text-xs font-medium transition-colors cursor-pointer shrink-0"
+          aria-label={isExpanded ? t('thought.minimize', 'Collapse Thought of the Day') : t('thought.show', 'Expand Thought of the Day')}
+        >
+          <span>{isExpanded ? 'Hide' : 'Read'}</span>
+          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </button>
       </div>
+
+      {isExpanded && (
+        <div className="mt-4 pt-4 border-t border-[#E2E8ED] space-y-2">
+          <p className="text-xs font-medium text-[#626B73]">
+            {language === 'hi'
+              ? `${patientName} के स्वास्थ्य लाभ के लिए प्रेरणा · ${currentTheme}`
+              : `${currentTheme} · Daily note for ${patientName}`}
+          </p>
+          <blockquote className="text-base sm:text-lg font-semibold text-[#1D1D1F] leading-snug">
+            “{currentQuote}”
+          </blockquote>
+          <p className="text-[15px] text-[#626B73] leading-relaxed max-w-3xl">
+            {currentReflection}
+          </p>
+        </div>
+      )}
     </aside>
   );
 };

@@ -46,15 +46,15 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label="Change language / भाषा बदलें"
-        className={`flex items-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-1 select-none ${
+        className={`flex items-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#287C73] focus:ring-offset-1 select-none ${
           variant === 'dashboard'
-            ? 'bg-teal-50/80 hover:bg-teal-100/80 border-teal-200/90 text-teal-900 shadow-2xs'
+            ? 'bg-white/90 hover:bg-[#F5F5F7] border-[#E2E8ED] text-[#1D1D1F] shadow-2xs'
             : variant === 'compact'
             ? 'bg-white hover:bg-stone-50 border-stone-200 text-stone-700'
             : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800 shadow-2xs'
         }`}
       >
-        <Globe className="w-4 h-4 text-teal-700 shrink-0" />
+        <Globe className="w-4 h-4 text-[#287C73] shrink-0" />
         <span className="font-bold tracking-tight text-xs sm:text-sm">
           {currentLang.label}
         </span>

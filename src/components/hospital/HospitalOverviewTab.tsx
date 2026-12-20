@@ -28,6 +28,12 @@ import {
 } from 'lucide-react';
 import { OperationalStats, Patient, DoctorProfile, NurseProfile, AccessAuditEvent, MedicalRecordChangeEvent } from '../../types';
 import { healthStore } from '../../services/healthStore';
+import {
+  AnimatedCounter,
+  AnimatedEcgLine,
+  MagneticButton,
+  SpotlightCard
+} from '../common/MotionPrimitives';
 
 interface HospitalOverviewTabProps {
   stats: OperationalStats;
@@ -71,54 +77,63 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
   return (
     <div className="space-y-8">
       {/* 1. Command Center Executive Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden border border-slate-800">
+      <div className="bg-gradient-to-br from-[#FFFFFF] via-[#E4EDF8]/75 to-[#E7F2EE]/75 rounded-3xl p-6 md:p-8 text-[#1D1D1F] shadow-sm relative overflow-hidden border border-[#E2E8ED]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 right-10 w-80 h-80 rounded-full bg-[#E4EDF8]/90 blur-3xl animate-mesh-drift"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 -left-10 w-72 h-72 rounded-full bg-[#E7F2EE]/90 blur-3xl animate-mesh-drift"
+        />
+        <div className="pointer-events-none absolute right-6 top-4 w-72 opacity-35 hidden lg:block">
+          <AnimatedEcgLine className="w-full h-10" strokeColor="#287C73" glow={true} />
+        </div>
+
         <div className="relative z-10 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 backdrop-blur-md text-xs font-semibold text-indigo-300 mb-3 border border-indigo-400/30">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E7F2EE] backdrop-blur-md text-xs font-semibold text-[#287C73] mb-3 border border-[#CFE3DC]">
+            <ShieldCheck className="w-4 h-4 text-[#287C73]" />
             Hospital Management Admin Command Center · Active Healthcare Operations
           </div>
-          <h2 className="text-2xl md:text-3xl font-black tracking-tight mb-2">
+          <h2 className="text-2xl md:text-3xl font-black tracking-tight text-[#1D1D1F] mb-2">
             St. Jude Metropolitan Medical Center
           </h2>
-          <p className="text-slate-300 text-xs md:text-sm leading-relaxed mb-6 max-w-2xl">
+          <p className="text-[#626B73] text-xs md:text-sm leading-relaxed mb-6 max-w-2xl">
             Real-time administrative operations, clinical roster balance, bed capacity, itemized patient billing, insurance receivables & regulatory access compliance.
           </p>
 
           {/* Header Quick Buttons */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
+            <MagneticButton
               onClick={onOpenNewAdmission}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition-all shadow-md active:scale-95"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#287C73] hover:bg-[#1F655D] text-white font-bold rounded-xl text-xs transition-all shadow-sm"
             >
               <Bed className="w-4 h-4" />
               <span>Admit New Patient</span>
-            </button>
+            </MagneticButton>
             <button
               onClick={() => onOpenAssignStaff()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-white/15"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/90 hover:bg-[#F5F5F7] text-[#1D1D1F] font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-[#E2E8ED]"
             >
-              <Briefcase className="w-4 h-4 text-indigo-300" />
+              <Briefcase className="w-4 h-4 text-[#287C73]" />
               <span>Care Team Assignment</span>
             </button>
             <button
               onClick={() => onNavigateTab('finance_overview')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-white/15"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/90 hover:bg-[#F5F5F7] text-[#1D1D1F] font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-[#E2E8ED]"
             >
-              <DollarSign className="w-4 h-4 text-emerald-400" />
+              <DollarSign className="w-4 h-4 text-[#287C73]" />
               <span>Finance & Collections</span>
             </button>
             <button
               onClick={() => onNavigateTab('security_audits')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-white/15"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/90 hover:bg-[#F5F5F7] text-[#1D1D1F] font-semibold rounded-xl text-xs transition-all backdrop-blur-md border border-[#E2E8ED]"
             >
-              <Activity className="w-4 h-4 text-teal-300" />
+              <Activity className="w-4 h-4 text-[#287C73]" />
               <span>Access Audit Trail</span>
             </button>
           </div>
         </div>
-
-        {/* Decorative backdrop glow */}
-        <div className="absolute -right-10 -bottom-10 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
       </div>
 
       {/* 2. Prioritized "Needs Attention" Area (Part 1 § 5) */}
@@ -280,8 +295,8 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
       {/* 3. Interactive Summary Cards (Part 2 § A) */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Activity className="w-4 h-4 text-indigo-600" />
+          <h3 className="text-sm font-bold text-[#1D1D1F] flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#287C73]" />
             <span>Interactive Operational & Financial Summary Cards</span>
           </h3>
           <span className="text-xs text-slate-400">Click any card to open the corresponding page with filters applied</span>
@@ -290,9 +305,10 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
         {/* Row A: Clinical Operations (5 Cards) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           {/* Card 1: Total Patients */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('patients')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Total Patients</span>
@@ -300,14 +316,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <Users className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-2xl font-black text-slate-900 block">{stats.totalPatients}</span>
+            <AnimatedCounter value={stats.totalPatients} durationMs={650} className="text-2xl font-black text-slate-900 block" />
             <span className="text-[10px] text-slate-400 block mt-1">Open Patient Directory →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 2: Current Admissions */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('admissions_current')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-teal-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-teal-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Current Admissions</span>
@@ -315,14 +332,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <Bed className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-2xl font-black text-teal-800 block">{stats.admittedPatients}</span>
+            <AnimatedCounter value={stats.admittedPatients} durationMs={650} className="text-2xl font-black text-teal-800 block" />
             <span className="text-[10px] text-teal-600 block mt-1 font-semibold">{stats.bedOccupancyRate}% Bed Occupancy →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 3: Doctors */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('doctors')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-purple-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-purple-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Doctors</span>
@@ -330,14 +348,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <Stethoscope className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-2xl font-black text-slate-900 block">{stats.totalDoctors}</span>
+            <AnimatedCounter value={stats.totalDoctors} durationMs={650} className="text-2xl font-black text-slate-900 block" />
             <span className="text-[10px] text-purple-700 block mt-1 font-semibold">{stats.verifiedDoctors} Verified · Directory →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 4: Nurses */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('nurses')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Nurses</span>
@@ -345,32 +364,34 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <HeartPulse className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-2xl font-black text-slate-900 block">{stats.totalNurses}</span>
+            <AnimatedCounter value={stats.totalNurses} durationMs={650} className="text-2xl font-black text-slate-900 block" />
             <span className="text-[10px] text-rose-700 block mt-1 font-semibold">{stats.verifiedNurses} Verified · Roster →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 5: Departments */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('departments')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E2E8ED] hover:border-[#287C73] hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-500">Departments</span>
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <span className="text-xs font-semibold text-[#626B73]">Departments</span>
+              <div className="w-8 h-8 rounded-lg bg-[#E7F2EE] text-[#287C73] flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Building2 className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-2xl font-black text-slate-900 block">{stats.totalDepartments}</span>
-            <span className="text-[10px] text-indigo-600 block mt-1 font-semibold">Clinical Units & Beds →</span>
-          </div>
+            <AnimatedCounter value={stats.totalDepartments} durationMs={650} className="text-2xl font-black text-[#1D1D1F] block" />
+            <span className="text-[10px] text-[#287C73] block mt-1 font-semibold">Clinical Units & Beds →</span>
+          </SpotlightCard>
         </div>
 
         {/* Row B: Financial & Governance Summaries (5 Cards) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           {/* Card 6: Payments Received */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('finance_transactions')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Payments Received</span>
@@ -378,14 +399,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <DollarSign className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-xl font-black text-emerald-800 block">{formatCurrency(financeStats.paymentsReceivedThisMonth)}</span>
+            <AnimatedCounter value={Math.round(financeStats.paymentsReceivedThisMonth)} prefix="₹" durationMs={750} className="text-xl font-black text-emerald-800 block" />
             <span className="text-[10px] text-emerald-700 block mt-1 font-semibold">Financial Transactions →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 7: Hospital Expenses */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('finance_expenses')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-rose-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Hospital Expenses</span>
@@ -393,14 +415,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <TrendingDown className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-xl font-black text-rose-800 block">{formatCurrency(financeStats.hospitalExpenses)}</span>
+            <AnimatedCounter value={Math.round(financeStats.hospitalExpenses)} prefix="₹" durationMs={750} className="text-xl font-black text-rose-800 block" />
             <span className="text-[10px] text-rose-700 block mt-1 font-semibold">Expenses Ledger →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 8: Outstanding Balances */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('finance_patient_payments', 'unpaid')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Outstanding Balances</span>
@@ -408,14 +431,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <Clock className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-xl font-black text-amber-900 block">{formatCurrency(financeStats.totalOutstandingPatientBalances)}</span>
+            <AnimatedCounter value={Math.round(financeStats.totalOutstandingPatientBalances)} prefix="₹" durationMs={750} className="text-xl font-black text-amber-900 block" />
             <span className="text-[10px] text-amber-800 block mt-1 font-semibold">Unpaid Patient Bills →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 9: Pending Receipt Reviews */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('finance_receipts', 'pending')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Pending Receipts</span>
@@ -423,14 +447,15 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <FileCheck2 className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-xl font-black text-amber-900 block">{pendingReceipts.length} Receipts</span>
+            <AnimatedCounter value={pendingReceipts.length} suffix=" Receipts" durationMs={650} className="text-xl font-black text-amber-900 block" />
             <span className="text-[10px] text-amber-700 block mt-1 font-semibold">Review Pending Desk →</span>
-          </div>
+          </SpotlightCard>
 
           {/* Card 10: Pending Insurance Claims */}
-          <div
+          <SpotlightCard
+            enableTilt={false}
             onClick={() => onNavigateTab('finance_insurance')}
-            className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md cursor-pointer transition-all group"
+            className="p-4 bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md cursor-pointer transition-all group"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-500">Pending Claims</span>
@@ -438,9 +463,9 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
                 <ShieldCheck className="w-4 h-4" />
               </div>
             </div>
-            <span className="text-xl font-black text-blue-800 block">{pendingClaimsList.length} Claims</span>
+            <AnimatedCounter value={pendingClaimsList.length} suffix=" Claims" durationMs={650} className="text-xl font-black text-blue-800 block" />
             <span className="text-[10px] text-blue-700 block mt-1 font-semibold">Insurance Adjudication →</span>
-          </div>
+          </SpotlightCard>
         </div>
       </div>
 
@@ -556,8 +581,8 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
       {/* 5. All Admin Modules Section (Part 2 § D) */}
       <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-            <Layers className="w-4 h-4 text-indigo-600" />
+          <h3 className="text-xs font-bold text-[#1D1D1F] uppercase tracking-wider flex items-center gap-2">
+            <Layers className="w-4 h-4 text-[#287C73]" />
             <span>All Admin Modules</span>
           </h3>
           <span className="text-[11px] text-slate-400">Direct shortcuts to major administrative sections</span>
@@ -608,7 +633,7 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
             </h4>
             <button
               onClick={() => onNavigateTab('rooms_beds')}
-              className="text-xs text-indigo-600 font-bold hover:underline"
+              className="text-xs text-[#287C73] font-bold hover:underline"
             >
               Full Bed Map →
             </button>
@@ -655,7 +680,7 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
             </h4>
             <button
               onClick={() => onNavigateTab('finance_overview')}
-              className="text-xs text-indigo-600 font-bold hover:underline"
+              className="text-xs text-[#287C73] font-bold hover:underline"
             >
               Finance Module →
             </button>
@@ -678,14 +703,14 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
               <span className="text-[10px] text-rose-700">Procurement & staff costs</span>
             </div>
 
-            <div className="p-3 bg-slate-900 text-white rounded-2xl col-span-2 flex items-center justify-between">
+            <div className="p-3.5 bg-gradient-to-r from-[#E7F2EE] to-[#E4EDF8] border border-[#E2E8ED] text-[#1D1D1F] rounded-2xl col-span-2 flex items-center justify-between">
               <div>
-                <span className="text-[10px] text-indigo-200 font-bold uppercase block">Net Reconciled Cash Flow</span>
-                <span className="font-black text-emerald-300 text-lg mt-0.5 block">
+                <span className="text-[10px] text-[#626B73] font-bold uppercase block">Net Reconciled Cash Flow</span>
+                <span className="font-black text-[#287C73] text-lg mt-0.5 block">
                   {financeStats.netCashFlow >= 0 ? '+' : ''}{formatCurrency(financeStats.netCashFlow)}
                 </span>
               </div>
-              <span className="text-xs font-mono text-indigo-200 font-semibold px-2.5 py-1 bg-white/10 rounded-lg">
+              <span className="text-xs font-mono text-[#287C73] font-semibold px-2.5 py-1 bg-white/90 border border-[#CFE3DC] rounded-lg">
                 Reconciled ✓
               </span>
             </div>
@@ -697,12 +722,12 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
       <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-indigo-600" />
-            <h4 className="text-sm font-bold text-slate-900">Recent Administrative Governance & Audit Activity</h4>
+            <Activity className="w-4 h-4 text-[#287C73]" />
+            <h4 className="text-sm font-bold text-[#1D1D1F]">Recent Administrative Governance & Audit Activity</h4>
           </div>
           <button
             onClick={() => onNavigateTab('security_audits')}
-            className="text-xs text-indigo-600 font-bold hover:underline"
+            className="text-xs text-[#287C73] font-bold hover:underline"
           >
             Full Access Audit Trail →
           </button>
@@ -712,7 +737,7 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
           {audits.map((event) => (
             <div key={event.id} className="py-3 flex items-start justify-between gap-4 hover:bg-slate-50 transition-colors">
               <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-lg bg-[#E7F2EE] text-[#287C73] flex items-center justify-center shrink-0 mt-0.5">
                   <Activity className="w-4 h-4" />
                 </div>
                 <div>

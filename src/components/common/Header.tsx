@@ -17,7 +17,9 @@ import {
   User,
   ShieldCheck,
   Lock,
-  FileBadge
+  FileBadge,
+  Menu,
+  SlidersHorizontal
 } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import { UserRole } from '../../types';
@@ -28,6 +30,7 @@ interface HeaderProps {
   onToggleNotifications: () => void;
   onToggleQaPanel?: () => void;
   onLogout?: () => void;
+  onToggleMobileMenu?: () => void;
   unreadCount: number;
 }
 
@@ -36,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleNotifications,
   onToggleQaPanel,
   onLogout,
+  onToggleMobileMenu,
   unreadCount
 }) => {
   const currentUser = healthStore.getCurrentUser();
@@ -43,9 +47,11 @@ export const Header: React.FC<HeaderProps> = ({
   const simulatedTime = healthStore.getSimulatedTime();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showTimeMenu, setShowTimeMenu] = useState(false);
+  const [showDemoTools, setShowDemoTools] = useState(false);
 
   const handleSignOut = () => {
     setShowUserMenu(false);
+    setShowDemoTools(false);
     healthStore.logout();
     onLogout?.();
   };
@@ -61,39 +67,280 @@ export const Header: React.FC<HeaderProps> = ({
   const getRoleBadge = (role: UserRole) => {
     switch (role) {
       case 'patient':
-        return { label: 'Patient View', icon: HeartPulse, color: 'text-teal-700 bg-teal-50 border-teal-200' };
+        return { label: 'Patient View', icon: HeartPulse, color: 'text-[#287C73] bg-[#E7F2EE] border-[#CFE3DC] hover:bg-[#DCECE6]' };
       case 'doctor':
-        return { label: 'Attending Doctor', icon: Stethoscope, color: 'text-indigo-700 bg-indigo-50 border-indigo-200' };
+        return { label: 'Attending Doctor', icon: Stethoscope, color: 'text-[#2B5B84] bg-[#E4EDF8] border-[#CBDCEE] hover:bg-[#D8E5F5]' };
       case 'nurse':
-        return { label: 'Inpatient Nurse (RN)', icon: Activity, color: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+        return { label: 'Inpatient Nurse (RN)', icon: Activity, color: 'text-[#246A52] bg-[#E7F2EE] border-[#C9E2D8] hover:bg-[#DCECE5]' };
       case 'management':
-        return { label: 'Hospital Administration', icon: Building2, color: 'text-amber-700 bg-amber-50 border-amber-200' };
+        return { label: 'Hospital Administration', icon: Building2, color: 'text-[#7A5218] bg-[#FAF3E6] border-[#EAD7B7] hover:bg-[#F5E9D4]' };
     }
   };
 
   const currentBadge = getRoleBadge(currentUser.role);
   const RoleIcon = currentBadge.icon;
 
+  // Simplified, calming header strictly for Patient role (staff headers remain untouched below)
+  if (currentUser.role === 'patient') {
+    const patient = healthStore.getSelectedPatient();
+    const initials = currentUser.name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('');
+
+    return (
+      <header className="sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E2E8ED] text-[#1D1D1F]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16 gap-3">
+            {/* Left: Mobile Drawer Toggle + Brand + Patient Portal Identifier */}
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              {onToggleMobileMenu && (
+                <button
+                  type="button"
+                  onClick={onToggleMobileMenu}
+                  className="lg:hidden inline-flex items-center justify-center w-11 h-11 -ml-1.5 rounded-xl text-[#1D1D1F] hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-label="Open navigation menu"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              )}
+
+              <div className="w-9 h-9 rounded-xl bg-[#287C73] flex items-center justify-center text-white shrink-0">
+                <Activity className="w-5 h-5 stroke-[2.2]" />
+              </div>
+
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-bold text-[#1D1D1F] tracking-tight text-lg leading-none">
+                  AegisHealth
+                </span>
+                <span className="hidden sm:inline text-[#E2E8ED] select-none">|</span>
+                <span className="hidden sm:inline text-sm font-medium text-[#626B73] truncate">
+                  Patient Portal
+                </span>
+                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#F5F5F7] border border-[#E2E8ED] text-[11px] font-medium text-[#626B73]">
+                  Demo Environment
+                </span>
+              </div>
+            </div>
+
+            {/* Right: Demo Tools + Language + Notifications + Profile */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Collapsible Demo Tools Popover (Simulated Clinical Clock + QA Tools) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDemoTools((prev) => !prev);
+                    setShowUserMenu(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE]/70 text-xs font-medium text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showDemoTools}
+                  aria-label="Open Demo Tools"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#287C73]" />
+                  <span className="hidden md:inline">Demo Tools</span>
+                  <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-[#626B73]">
+                    {simulatedTime}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showDemoTools && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowDemoTools(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3 z-50 space-y-3">
+                      <div className="flex items-center justify-between px-1">
+                        <div>
+                          <p className="text-xs font-semibold text-[#1D1D1F]">Demo Environment Controls</p>
+                          <p className="text-[11px] text-[#626B73]">Fictional clinical test data</p>
+                        </div>
+                        <span className="font-mono tabular-nums text-xs font-semibold text-[#287C73] bg-[#E7F2EE] px-2 py-0.5 rounded-md">
+                          {simulatedTime}
+                        </span>
+                      </div>
+
+                      <div className="border-t border-[#E2E8ED] pt-2.5 space-y-1">
+                        <div className="px-1 pb-1 text-[11px] font-medium text-[#626B73] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#287C73]" />
+                          <span>Simulated Clinical Clock</span>
+                        </div>
+                        {timePresets.map((preset) => {
+                          const isActive = simulatedTime === preset.time;
+                          return (
+                            <button
+                              key={preset.time}
+                              type="button"
+                              onClick={() => {
+                                healthStore.setSimulatedTime(preset.time);
+                                setShowDemoTools(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#E7F2EE] text-[#287C73] font-semibold'
+                                  : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                              }`}
+                            >
+                              <span>{preset.label}</span>
+                              {isActive && <CheckCircle2 className="w-3.5 h-3.5 text-[#287C73] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {onToggleQaPanel && (
+                        <div className="border-t border-[#E2E8ED] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowDemoTools(false);
+                              onToggleQaPanel();
+                            }}
+                            className="w-full py-2.5 px-3 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E7F2EE] text-[#1D1D1F] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <FlaskConical className="w-4 h-4 text-[#287C73]" />
+                            <span>Open Demo QA Tools</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Language Switcher */}
+              <div className="hidden sm:block">
+                <LanguageSwitcher variant="header" />
+              </div>
+
+              {/* Notifications Bell */}
+              <button
+                type="button"
+                onClick={onToggleNotifications}
+                className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#626B73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white ring-2 ring-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {/* Patient Profile Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu((prev) => !prev);
+                    setShowDemoTools(false);
+                  }}
+                  className="inline-flex items-center gap-2 h-10 pl-1.5 pr-2.5 rounded-xl border border-[#E2E8ED] bg-white hover:bg-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73] transition-colors cursor-pointer"
+                  aria-expanded={showUserMenu}
+                  aria-label="Patient profile menu"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#287C73] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                    {initials}
+                  </span>
+                  <span className="hidden md:inline text-sm font-medium text-[#1D1D1F] max-w-[120px] truncate">
+                    {currentUser.name.split(' ')[0]}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#626B73]" />
+                </button>
+
+                {showUserMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowUserMenu(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-lg border border-[#E2E8ED] p-3.5 z-50 text-left space-y-3">
+                      <div className="flex items-center gap-3 pb-3 border-b border-[#E2E8ED]">
+                        <div className="w-10 h-10 rounded-xl bg-[#287C73] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#1D1D1F] truncate">{currentUser.name}</p>
+                          <p className="text-xs text-[#626B73] truncate">{currentUser.email}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Medical Record #</span>
+                          <span className="font-mono font-semibold text-[#1D1D1F] tabular-nums">{patient.mrn}</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Hospital</span>
+                          <span className="font-medium text-[#1D1D1F] text-right truncate max-w-[170px]">{patient.hospital}</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Primary Doctor</span>
+                          <span className="font-medium text-[#1D1D1F] text-right truncate max-w-[170px]">{patient.primaryDoctorName}</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#626B73]">Auth Method</span>
+                          <span className="font-medium text-[#1D1D1F]">
+                            {currentSession?.authMethod === 'biometric' ? 'Biometric Passkey' : 'Password'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:hidden pt-2 border-t border-[#E2E8ED]">
+                        <LanguageSwitcher variant="dashboard" />
+                      </div>
+
+                      <div className="px-3 py-2 text-[11px] text-[#626B73] flex items-center gap-2 bg-[#F5F5F7] rounded-xl">
+                        <Lock className="w-3.5 h-3.5 text-[#626B73] shrink-0" />
+                        <span>Sign out to switch accounts safely.</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <header className="sticky top-0 z-40 bg-[#FFFFFF]/88 backdrop-blur-xl border-b border-[#E2E8ED] text-[#1D1D1F] shadow-[0_4px_20px_-8px_rgba(29,29,31,0.08)] transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
-              <Activity className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-[#287C73] flex items-center justify-center text-white shadow-[0_6px_16px_-4px_rgba(40,124,115,0.28)] shrink-0">
+              <Activity className="w-5 h-5 stroke-[2.5]" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900 tracking-tight text-lg">AegisHealth</span>
-                <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-sm bg-teal-100 text-teal-800">
+                <span className="font-extrabold text-[#1D1D1F] tracking-tight text-lg">AegisHealth</span>
+                <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-sm bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]">
                   Medication-First
                 </span>
-                <span className="text-[10px] font-medium tracking-wide uppercase px-1.5 py-0.5 rounded-sm bg-slate-100 text-slate-500 border border-slate-200 hidden md:inline">
+                <span className="text-[10px] font-medium tracking-wide uppercase px-1.5 py-0.5 rounded-sm bg-[#F5F5F7] text-[#626B73] border border-[#E2E8ED] hidden md:inline">
                   Demo Environment
                 </span>
               </div>
-              <p className="text-xs text-slate-500 hidden sm:block">
+              <p className="text-[11px] text-[#626B73] hidden sm:block">
                 Right Data · Right Person · Right Time · Fictional Care Data
               </p>
             </div>
@@ -104,18 +351,18 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowTimeMenu(!showTimeMenu)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700 transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E2E8ED] bg-[#F5F5F7] hover:bg-[#E4EDF8]/70 text-xs text-[#1D1D1F] transition-colors cursor-pointer"
                 title="Adjust simulated test clock to trigger morning, afternoon, or evening dose schedules"
               >
-                <Clock className="w-3.5 h-3.5 text-slate-500" />
-                <span className="font-medium">Simulated Time:</span>
-                <span className="font-semibold text-slate-900">{simulatedTime}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <Clock className="w-3.5 h-3.5 text-[#287C73]" />
+                <span className="font-medium text-[#626B73]">Simulated Time:</span>
+                <span className="font-semibold text-[#1D1D1F] font-mono tabular-nums">{simulatedTime}</span>
+                <ChevronDown className="w-3 h-3 text-[#626B73]" />
               </button>
 
               {showTimeMenu && (
-                <div className="absolute top-full mt-1 left-0 w-64 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 py-1">
+                <div className="absolute top-full mt-1.5 left-0 w-64 bg-white text-[#1D1D1F] rounded-xl shadow-2xl border border-[#E2E8ED] p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="text-[11px] font-semibold text-[#626B73] uppercase tracking-wider px-2 py-1">
                     Select Test Scenario Time
                   </div>
                   {timePresets.map((preset) => (
@@ -127,12 +374,12 @@ export const Header: React.FC<HeaderProps> = ({
                       }}
                       className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors ${
                         simulatedTime === preset.time
-                          ? 'bg-teal-50 text-teal-800 font-medium'
-                          : 'text-slate-600 hover:bg-slate-50'
+                          ? 'bg-[#E7F2EE] text-[#287C73] font-medium'
+                          : 'text-[#626B73] hover:bg-[#F5F5F7]'
                       }`}
                     >
                       <span>{preset.label}</span>
-                      {simulatedTime === preset.time && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />}
+                      {simulatedTime === preset.time && <CheckCircle2 className="w-3.5 h-3.5 text-[#287C73]" />}
                     </button>
                   ))}
                 </div>
@@ -146,7 +393,7 @@ export const Header: React.FC<HeaderProps> = ({
             {onToggleQaPanel && (
               <button
                 onClick={onToggleQaPanel}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-all shadow-2xs"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100/80 text-amber-900 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
                 title="Open Demo QA & Clinical Verification Sandbox"
               >
                 <FlaskConical className="w-3.5 h-3.5 text-amber-700" />
@@ -158,9 +405,9 @@ export const Header: React.FC<HeaderProps> = ({
             {/* AI Medical Assistant Button */}
             <button
               onClick={onToggleAi}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-medium transition-all shadow-2xs"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#E7F2EE] to-[#E4EDF8] border border-[#CFE3DC] hover:border-[#287C73]/50 hover:from-[#DCECE6] hover:to-[#D8E5F5] text-[#1D1D1F] text-xs font-semibold transition-all shadow-xs cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <Sparkles className="w-3.5 h-3.5 text-[#287C73]" />
               <span className="hidden sm:inline">AI Medical Assistant</span>
               <span className="sm:hidden">AI</span>
             </button>
@@ -168,12 +415,12 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Notification Bell */}
             <button
               onClick={onToggleNotifications}
-              className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              className="relative p-2 rounded-xl text-[#626B73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition-colors cursor-pointer"
               aria-label="View notifications"
             >
               <Bell className="w-5 h-5" />
               {unreadCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white">
+                <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ring-2 ring-white">
                   {unreadCount}
                 </span>
               )}
@@ -186,12 +433,12 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowUserMenu(!showUserMenu)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${currentBadge.color}`}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${currentBadge.color}`}
                 title="View user credentials, session security, and account options"
               >
                 <RoleIcon className="w-4 h-4" />
                 <span className="hidden sm:inline font-semibold">{currentUser.name}</span>
-                <span className="text-[11px] opacity-85">({currentBadge.label})</span>
+                <span className="text-[11px] opacity-85 hidden xl:inline">({currentBadge.label})</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-70" />
               </button>
 
@@ -202,9 +449,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                          currentUser.role === 'patient'
-                            ? 'bg-teal-100 text-teal-800'
-                            : currentUser.role === 'doctor'
+                          currentUser.role === 'doctor'
                             ? 'bg-indigo-100 text-indigo-800'
                             : currentUser.role === 'nurse'
                             ? 'bg-emerald-100 text-emerald-800'
@@ -235,7 +480,7 @@ export const Header: React.FC<HeaderProps> = ({
                       {currentUser.licenseNumber && (
                         <div className="flex justify-between">
                           <span className="text-slate-400">License / Board:</span>
-                          <span className="font-mono font-medium text-indigo-700">{currentUser.licenseNumber}</span>
+                          <span className="font-mono font-medium text-[#287C73]">{currentUser.licenseNumber}</span>
                         </div>
                       )}
                       {currentUser.mrn && (

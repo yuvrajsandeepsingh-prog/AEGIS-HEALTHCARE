@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Building2,
   Users,
@@ -107,7 +108,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           label: 'Notifications',
           icon: Bell,
           badge: badgeCounts.unreadNotifications > 0 ? badgeCounts.unreadNotifications : undefined,
-          badgeColor: 'bg-rose-100 text-rose-800'
+          badgeColor: 'bg-rose-50 text-rose-700 border border-rose-200'
         },
         { id: 'activity', label: 'Administrative Activity', icon: Activity }
       ]
@@ -122,7 +123,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           label: 'Current Admissions',
           icon: Bed,
           badge: badgeCounts.admittedPatients,
-          badgeColor: 'bg-teal-100 text-teal-800'
+          badgeColor: 'bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]'
         },
         {
           id: 'new_admission',
@@ -149,7 +150,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           label: 'Credential Verification',
           icon: FileCheck2,
           badge: badgeCounts.pendingCredentials > 0 ? badgeCounts.pendingCredentials : undefined,
-          badgeColor: 'bg-amber-100 text-amber-900'
+          badgeColor: 'bg-amber-50 text-amber-800 border border-amber-200'
         }
       ]
     },
@@ -168,7 +169,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           label: 'Receipts & Refunds',
           icon: FileCheck2,
           badge: badgeCounts.pendingReceipts > 0 ? badgeCounts.pendingReceipts : undefined,
-          badgeColor: 'bg-amber-100 text-amber-900'
+          badgeColor: 'bg-amber-50 text-amber-800 border border-amber-200'
         },
         { id: 'finance_reports', label: 'Financial Reports', icon: BarChart3 },
         { id: 'finance_reconciliation', label: 'Financial Reconciliation', icon: CheckCircle2 }
@@ -207,19 +208,19 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const sidebarContent = (
     <div
-      className={`flex flex-col h-full bg-white border-r border-slate-200 select-none transition-all duration-300 ${
+      className={`flex flex-col h-full bg-[#FFFFFF]/95 backdrop-blur-xl text-[#1D1D1F] border-r border-[#E2E8ED] select-none transition-all duration-300 ${
         isDesktopCollapsed ? 'w-20' : 'w-72'
       }`}
     >
       {/* Brand & Hospital Header */}
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between h-16 shrink-0">
+      <div className="p-4 border-b border-[#E2E8ED] flex items-center justify-between h-16 shrink-0">
         <div className="flex items-center gap-3 overflow-hidden">
           <button
             onClick={() => {
               onSelectTab('overview');
               onCloseMobile();
             }}
-            className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 flex items-center justify-center text-white shadow-xs shrink-0 transition-colors"
+            className="w-9 h-9 rounded-xl bg-[#287C73] hover:bg-[#1F655D] flex items-center justify-center text-white shadow-xs shrink-0 transition-colors cursor-pointer"
             title="Return to Overview"
           >
             <Building2 className="w-5 h-5" />
@@ -231,11 +232,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   onSelectTab('overview');
                   onCloseMobile();
                 }}
-                className="text-xs font-black text-slate-900 tracking-tight leading-tight truncate cursor-pointer hover:text-indigo-600 transition-colors"
+                className="text-xs font-extrabold text-[#1D1D1F] tracking-tight leading-tight truncate cursor-pointer hover:text-[#287C73] transition-colors"
               >
                 AegisHealth Admin
               </h2>
-              <p className="text-[10px] text-slate-500 font-medium truncate">St. Jude Metropolitan</p>
+              <p className="text-[10px] text-[#287C73] font-medium truncate">St. Jude Metropolitan</p>
             </div>
           )}
         </div>
@@ -243,11 +244,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {/* Desktop Collapse / Expand Button */}
         <button
           onClick={() => setIsDesktopCollapsed(!isDesktopCollapsed)}
-          className="hidden lg:flex p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors shrink-0"
+          className="hidden lg:flex p-1.5 text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-lg transition-colors shrink-0 cursor-pointer"
           title={isDesktopCollapsed ? 'Expand sidebar' : 'Collapse to icons'}
         >
           {isDesktopCollapsed ? (
-            <PanelLeftOpen className="w-4 h-4 text-indigo-600" />
+            <PanelLeftOpen className="w-4 h-4 text-[#287C73]" />
           ) : (
             <PanelLeftClose className="w-4 h-4" />
           )}
@@ -256,7 +257,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {/* Mobile close button */}
         <button
           onClick={onCloseMobile}
-          className="lg:hidden p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+          className="lg:hidden p-1.5 text-[#626B73] hover:text-[#1D1D1F] rounded-lg hover:bg-[#F5F5F7]"
         >
           <X className="w-5 h-5" />
         </button>
@@ -264,26 +265,26 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
       {/* Quick New Admission Button in Sidebar */}
       {!isDesktopCollapsed ? (
-        <div className="p-3 border-b border-slate-100 shrink-0">
+        <div className="p-3 border-b border-[#E2E8ED] shrink-0">
           <button
             onClick={() => {
               onOpenNewAdmission();
               onCloseMobile();
             }}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-xs"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white font-bold rounded-xl text-xs transition-all shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Patient Admission</span>
           </button>
         </div>
       ) : (
-        <div className="p-2 border-b border-slate-100 flex justify-center shrink-0">
+        <div className="p-2 border-b border-[#E2E8ED] flex justify-center shrink-0">
           <button
             onClick={() => {
               onOpenNewAdmission();
               onCloseMobile();
             }}
-            className="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-xs"
+            className="w-10 h-10 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white flex items-center justify-center shadow-xs cursor-pointer"
             title="New Patient Admission"
           >
             <Plus className="w-5 h-5" />
@@ -302,7 +303,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {!isDesktopCollapsed ? (
                 <button
                   onClick={() => toggleGroup(group.id)}
-                  className="w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider hover:text-slate-700 transition-colors"
+                  className="w-full flex items-center justify-between px-2.5 py-1 text-[10px] font-bold text-[#626B73] uppercase tracking-wider hover:text-[#1D1D1F] transition-colors cursor-pointer"
                 >
                   <span className="truncate">{group.title}</span>
                   {isExpanded ? (
@@ -312,7 +313,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   )}
                 </button>
               ) : (
-                <div className="w-full h-px bg-slate-100 my-2" />
+                <div className="w-full h-px bg-[#E2E8ED] my-2" />
               )}
 
               {/* Group Items */}
@@ -329,16 +330,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                         title={isDesktopCollapsed ? item.label : undefined}
                         className={`w-full flex items-center ${
                           isDesktopCollapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2'
-                        } rounded-xl font-semibold transition-all relative ${
+                        } rounded-xl font-semibold transition-colors relative cursor-pointer ${
                           active
-                            ? 'bg-indigo-600 text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                            ? 'text-[#1D1D1F] font-bold'
+                            : 'text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 truncate">
+                        {active && (
+                          <motion.div
+                            layoutId="adminActiveNav"
+                            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                            className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#E7F2EE] to-[#E4EDF8] border border-[#287C73]/25 shadow-2xs"
+                          />
+                        )}
+                        <div className="relative z-10 flex items-center gap-2.5 truncate">
                           <Icon
                             className={`w-4 h-4 shrink-0 ${
-                              active ? 'text-white' : 'text-slate-400'
+                              active ? 'text-[#287C73]' : 'text-[#626B73]'
                             }`}
                           />
                           {!isDesktopCollapsed && (
@@ -348,10 +356,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
                         {!isDesktopCollapsed && item.badge !== undefined && (
                           <span
-                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ml-1.5 ${
+                            className={`relative z-10 px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ml-1.5 tabular-nums ${
                               active
-                                ? 'bg-indigo-700 text-white'
-                                : item.badgeColor || 'bg-slate-100 text-slate-600'
+                                ? 'bg-[#287C73] text-white'
+                                : item.badgeColor || 'bg-[#F5F5F7] text-[#626B73] border border-[#E2E8ED]'
                             }`}
                           >
                             {item.badge}
@@ -360,7 +368,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
                         {/* Collapsed active dot */}
                         {isDesktopCollapsed && active && (
-                          <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-indigo-300" />
+                          <span className="absolute right-1.5 top-1.5 w-1.5 h-1.5 rounded-full bg-[#287C73] z-10" />
                         )}
                       </button>
                     );
@@ -373,26 +381,25 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       {/* Footer Info */}
-      <div className="p-3 border-t border-slate-100 bg-slate-50/70 text-[11px] text-slate-500 shrink-0 flex items-center justify-between">
+      <div className="p-3 border-t border-[#E2E8ED] bg-[#F5F5F7]/80 text-[11px] text-[#626B73] shrink-0 flex items-center justify-between">
         {!isDesktopCollapsed ? (
           <>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="font-semibold text-slate-700 text-xs">Admin Active</span>
+              <span className="font-semibold text-[#287C73] text-xs">Admin Console Active</span>
             </div>
             <button
               onClick={() => {
                 onSelectTab('overview');
                 onCloseMobile();
               }}
-              className="text-[10px] font-bold text-indigo-600 hover:underline flex items-center gap-0.5"
+              className="text-[10px] font-bold text-[#287C73] hover:underline flex items-center gap-0.5 cursor-pointer"
             >
               Overview <ArrowRight className="w-3 h-3" />
             </button>
           </>
         ) : (
-          <div className="flex justify-center w-full" title="Admin Active">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="flex justify-center w-full text-[10px] font-bold text-[#287C73]" title="Admin Active">
+            ADM
           </div>
         )}
       </div>

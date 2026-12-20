@@ -37,6 +37,8 @@ import { DoctorSidebar, DoctorNavRoute } from './DoctorSidebar';
 import { DoctorDailyWorkspace } from './DoctorDailyWorkspace';
 import { DoctorAppointmentsView } from './DoctorAppointmentsView';
 import { DoctorFollowupsInbox } from './DoctorFollowupsInbox';
+import { AnimatePresence } from 'motion/react';
+import { PageTransitionWrapper } from '../common/MotionPrimitives';
 
 
 export const DoctorDashboard: React.FC = () => {
@@ -181,7 +183,7 @@ export const DoctorDashboard: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-[calc(100vh-4rem)] bg-slate-50/70">
+    <div className="flex flex-col lg:flex-row min-h-[calc(100vh-4rem)] bg-[#F5F5F7]">
       {/* 1. Persistent Doctor Navigation Sidebar */}
       <DoctorSidebar
         currentRoute={currentRoute}
@@ -199,11 +201,16 @@ export const DoctorDashboard: React.FC = () => {
 
       {/* 2. Main Doctor Viewport Area */}
       <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
+        <AnimatePresence mode="wait">
+          <PageTransitionWrapper
+            key={isPatientDetailMode ? `detail_${selectedPatient.id}_${currentRoute}` : currentRoute}
+            routeKey={isPatientDetailMode ? `detail_${selectedPatient.id}_${currentRoute}` : currentRoute}
+          >
         {/* If Patient Chart Detail Mode is explicitly open */}
         {isPatientDetailMode ? (
           <div className="space-y-5">
             {/* Header Navigation Back Button */}
-            <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between bg-white/90 backdrop-blur-md p-4 rounded-2xl border border-slate-200/90 shadow-xs">
               <button
                 onClick={() => setIsPatientDetailMode(false)}
                 className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl transition-colors border border-slate-200"
@@ -371,7 +378,7 @@ export const DoctorDashboard: React.FC = () => {
                         </span>
                         <button
                           onClick={() => setSelectedReportToView(r)}
-                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-2xs shrink-0 flex items-center gap-1"
+                          className="px-3.5 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold text-xs rounded-xl shadow-2xs shrink-0 flex items-center gap-1"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View Report Details</span>
@@ -427,7 +434,7 @@ export const DoctorDashboard: React.FC = () => {
                   <button
                     onClick={handleGenerateSbar}
                     disabled={isLoadingSbar}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-2xs flex items-center gap-2"
+                    className="px-3.5 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-semibold rounded-xl shadow-2xs flex items-center gap-2"
                   >
                     {isLoadingSbar ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                     <span>Regenerate SBAR</span>
@@ -456,6 +463,8 @@ export const DoctorDashboard: React.FC = () => {
             )}
           </>
         )}
+          </PageTransitionWrapper>
+        </AnimatePresence>
       </div>
 
       {/* Modals & Overlays */}
@@ -530,7 +539,7 @@ export const DoctorDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-xs"
+                  className="px-4 py-2 bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold rounded-xl shadow-xs"
                 >
                   Assign Task
                 </button>

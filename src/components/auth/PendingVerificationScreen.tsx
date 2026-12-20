@@ -37,11 +37,11 @@ export const PendingVerificationScreen: React.FC<PendingVerificationScreenProps>
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 font-sans">
+    <div className="min-h-screen bg-gradient-to-br from-[#FFFFFF] via-[#F5F5F7] to-[#E4EDF8]/60 text-[#1D1D1F] flex flex-col justify-between p-4 sm:p-6 lg:p-8 font-sans">
       <div className="max-w-2xl w-full mx-auto my-auto space-y-6">
         
         {/* Card */}
-        <div className="bg-white text-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-6 text-left">
+        <div className="bg-[#FFFFFF] text-[#1D1D1F] rounded-3xl p-6 sm:p-8 shadow-xl border border-[#E2E8ED] space-y-6 text-left">
           {/* Header */}
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-5">
             <div className="flex items-center gap-3">
@@ -151,7 +151,7 @@ export const PendingVerificationScreen: React.FC<PendingVerificationScreenProps>
             <button
               onClick={handleSimulateVerification}
               disabled={isVerifying}
-              className="w-full py-3 px-4 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 px-4 bg-[#287C73] hover:bg-[#1F655D] text-white rounded-xl font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isVerifying ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -159,7 +159,7 @@ export const PendingVerificationScreen: React.FC<PendingVerificationScreenProps>
                 <>
                   <Award className="w-4 h-4" />
                   <span>Simulate Hospital Board Approval (Demo Unlock)</span>
-                  <Sparkles className="w-3.5 h-3.5 text-teal-200" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#E7F2EE]" />
                 </>
               )}
             </button>

@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { MotionConfig, AnimatePresence } from 'motion/react';
+import { Sparkles } from 'lucide-react';
+import { PageTransitionWrapper } from './components/common/MotionPrimitives';
 import { Header } from './components/common/Header';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { AiMedicalDrawer } from './components/ai/AiMedicalDrawer';
 import { DemoQaPanel } from './components/common/DemoQaPanel';
 import { PatientSidebar, PatientTab } from './components/layout/PatientSidebar';
 import { PatientHome } from './components/patient/PatientHome';
-import { PatientCareNav } from './components/patient/PatientCareNav';
+import { PatientCareConfirmationsTab } from './components/patient/PatientCareConfirmationsTab';
+import { PatientPrescriptionsTab } from './components/patient/PatientPrescriptionsTab';
+import { PatientMobileNav } from './components/patient/PatientMobileNav';
 import { HealthProgressSection } from './components/patient/HealthProgressSection';
-import { PatientBodyMap } from './components/anatomy/PatientBodyMap';
 import { PatientMedicationsTab } from './components/patient/PatientMedicationsTab';
 import { PatientRecords } from './components/patient/PatientRecords';
 import { PatientJourney } from './components/patient/PatientJourney';
@@ -22,24 +26,40 @@ import { HospitalManagementDashboard } from './components/hospital/HospitalManag
 import { LoginPage } from './components/auth/LoginPage';
 import { PendingVerificationScreen } from './components/auth/PendingVerificationScreen';
 import { healthStore } from './services/healthStore';
-import { AppNotification, UserRole } from './types';
+import { AppNotification } from './types';
 import { AccessibilityProvider, useAccessibility } from './context/AccessibilityContext';
 import { LanguageProvider } from './context/LanguageContext';
+
+// Lazy-load heavy 3D WebGL anatomy viewer so it never loads on the Patient homepage
+const PatientBodyMap = lazy(() =>
+  import('./components/anatomy/PatientBodyMap').then((mod) => ({ default: mod.PatientBodyMap }))
+);
+
+const BodyMapLoadingFallback: React.FC = () => (
+  <div className="max-w-5xl mx-auto p-10 bg-white rounded-[20px] border border-[#E2E8ED] text-center space-y-3">
+    <div className="w-8 h-8 border-2 border-[#E7F2EE] border-t-[#287C73] rounded-full animate-spin mx-auto" />
+    <p className="text-sm font-medium text-[#626B73]">Loading interactive 3D body map...</p>
+  </div>
+);
 
 const PatientWorkspace: React.FC<{
   patientTab: PatientTab;
   setPatientTab: (tab: PatientTab) => void;
   pendingConfirmations: number;
   setShowNotificationDrawer: (show: boolean) => void;
-  setShowAiDrawer: (show: boolean) => void;
-  isCareTab: boolean;
+  onOpenAiAssistant: () => void;
+  isMobileMenuOpen: boolean;
+  setIsMobileMenuOpen: (open: boolean) => void;
+  isAiMinimized: boolean;
 }> = ({
   patientTab,
   setPatientTab,
   pendingConfirmations,
   setShowNotificationDrawer,
-  setShowAiDrawer,
-  isCareTab
+  onOpenAiAssistant,
+  isMobileMenuOpen,
+  setIsMobileMenuOpen,
+  isAiMinimized
 }) => {
   const { textSize, highContrast, reducedMotion } = useAccessibility();
 
@@ -52,7 +72,7 @@ const PatientWorkspace: React.FC<{
 
   return (
     <div className={containerClasses}>
-      {/* Patient Left Sidebar */}
+      {/* Patient Collapsible Sidebar (Desktop) & Drawer (Mobile) */}
       <PatientSidebar
         activeTab={patientTab}
         onTabChange={(tab) => {
@@ -63,44 +83,63 @@ const PatientWorkspace: React.FC<{
           }
         }}
         pendingConfirmationsCount={pendingConfirmations}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       {/* Patient Main Content Area */}
-      <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-        {/* Care sub-navigation bar when navigating within Care hub */}
-        {isCareTab && (
-          <PatientCareNav
-            activeTab={patientTab === 'care' ? 'medications' : patientTab}
-            onTabChange={(tab) => setPatientTab(tab)}
-          />
-        )}
-
-        {patientTab === 'home' && (
-          <PatientHome
-            onNavigateToTab={(tab) => setPatientTab(tab)}
-            onOpenAiAssistant={() => setShowAiDrawer(true)}
-          />
-        )}
-        {patientTab === 'body_map' && (
-          <PatientBodyMap
-            onNavigateToTab={(tab) => setPatientTab(tab)}
-          />
-        )}
-        {patientTab === 'health_progress' && (
-          <HealthProgressSection
-            onNavigateToTab={(tab) => setPatientTab(tab)}
-            onOpenDoctorContact={() => setPatientTab('doctor_contact')}
-          />
-        )}
-        {(patientTab === 'medications' || patientTab === 'care') && <PatientMedicationsTab />}
-        {(patientTab === 'records' || patientTab === 'reports') && <PatientRecords />}
-        {patientTab === 'journey' && <PatientJourney />}
-        {patientTab === 'appointments' && <PatientAppointments />}
-        {patientTab === 'doctor_contact' && <PatientDoctorContact />}
-        {patientTab === 'consent' && <PatientConsent />}
-        {patientTab === 'access_history' && <PatientAuditHistory />}
-        {patientTab === 'profile' && <PatientAccessibilitySettings />}
+      <div className="flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 lg:px-10 lg:py-8 overflow-y-auto min-w-0">
+        <AnimatePresence mode="wait">
+          <PageTransitionWrapper routeKey={patientTab}>
+            {patientTab === 'home' && (
+              <PatientHome
+                onNavigateToTab={(tab) => setPatientTab(tab)}
+                onOpenAiAssistant={onOpenAiAssistant}
+              />
+            )}
+            {patientTab === 'body_map' && (
+              <Suspense fallback={<BodyMapLoadingFallback />}>
+                <PatientBodyMap onNavigateToTab={(tab) => setPatientTab(tab)} />
+              </Suspense>
+            )}
+            {patientTab === 'health_progress' && (
+              <HealthProgressSection
+                onNavigateToTab={(tab) => setPatientTab(tab)}
+                onOpenDoctorContact={() => setPatientTab('doctor_contact')}
+              />
+            )}
+            {(patientTab === 'medications' || patientTab === 'care') && <PatientMedicationsTab />}
+            {patientTab === 'prescriptions' && <PatientPrescriptionsTab />}
+            {patientTab === 'care_confirmations' && <PatientCareConfirmationsTab />}
+            {(patientTab === 'records' || patientTab === 'reports') && <PatientRecords />}
+            {patientTab === 'journey' && <PatientJourney />}
+            {patientTab === 'appointments' && <PatientAppointments />}
+            {patientTab === 'doctor_contact' && <PatientDoctorContact />}
+            {patientTab === 'consent' && <PatientConsent />}
+            {patientTab === 'access_history' && <PatientAuditHistory />}
+            {patientTab === 'profile' && <PatientAccessibilitySettings />}
+          </PageTransitionWrapper>
+        </AnimatePresence>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <PatientMobileNav
+        activeTab={patientTab}
+        onTabChange={(tab) => setPatientTab(tab)}
+        onOpenMore={() => setIsMobileMenuOpen(true)}
+        pendingConfirmationsCount={pendingConfirmations}
+      />
+
+      {/* Floating Bottom-Right AI Assistant Button (Patient Portal Only) */}
+      <button
+        type="button"
+        onClick={onOpenAiAssistant}
+        aria-label={isAiMinimized ? 'Resume AI Medical Assistant' : 'Open AI Medical Assistant'}
+        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 inline-flex items-center gap-2 min-h-[48px] px-4 rounded-full bg-[#287C73] hover:bg-[#1F655D] text-white text-sm font-semibold shadow-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287C73]"
+      >
+        <Sparkles className="w-4 h-4 shrink-0" />
+        <span className="hidden sm:inline">{isAiMinimized ? 'Resume AI' : 'Ask AI'}</span>
+      </button>
     </div>
   );
 };
@@ -120,11 +159,13 @@ export default function App() {
   const notifications = healthStore.getNotifications(currentUser.role);
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-  // Patient view tab state
+  // Patient view tab & mobile drawer state
   const [patientTab, setPatientTab] = useState<PatientTab>('home');
+  const [isPatientMenuOpen, setIsPatientMenuOpen] = useState(false);
 
   // Drawers
   const [showAiDrawer, setShowAiDrawer] = useState(false);
+  const [isAiMinimized, setIsAiMinimized] = useState(false);
   const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
   const [showQaPanel, setShowQaPanel] = useState(false);
 
@@ -147,15 +188,16 @@ export default function App() {
     );
   }
 
-  // Pending care confirmations count for badge
+  // Pending care confirmations count dynamically scoped to the selected patient
+  const activePatientId = healthStore.getSelectedPatient().id;
   const pendingConfirmations = healthStore
-    .getCareTasks('pat_david_vance')
+    .getCareTasks(activePatientId)
     .filter((t) => t.status === 'staff_recorded_pending_patient').length;
 
   const handleNotificationAction = (item: AppNotification) => {
     setShowNotificationDrawer(false);
     if (item.type === 'care_confirmation_required') {
-      setPatientTab('home');
+      setPatientTab('care_confirmations');
     } else if (item.type === 'low_stock' || item.type === 'medication_due') {
       setPatientTab('medications');
     } else if (item.type === 'lab_ready') {
@@ -163,69 +205,98 @@ export default function App() {
     }
   };
 
-  const isCareTab = ['care', 'medications', 'appointments', 'health_progress', 'journey', 'consent'].includes(patientTab);
+  const openAiDrawer = () => {
+    setIsAiMinimized(false);
+    setShowAiDrawer(true);
+  };
+
+  const minimizeAiDrawer = () => {
+    setShowAiDrawer(false);
+    setIsAiMinimized(true);
+  };
+
+  const closeAiDrawer = () => {
+    setShowAiDrawer(false);
+    setIsAiMinimized(false);
+  };
 
   return (
-    <LanguageProvider>
-      <AccessibilityProvider>
-        <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
-          {/* 1. Global Navigation Bar with Authenticated User Profile & Sign Out */}
-          <Header
-            onToggleAi={() => setShowAiDrawer(true)}
-            onToggleNotifications={() => setShowNotificationDrawer(true)}
-            onToggleQaPanel={() => setShowQaPanel(true)}
-            onLogout={() => setTick((t) => t + 1)}
-            unreadCount={unreadCount}
-          />
+    <MotionConfig reducedMotion="user">
+      <LanguageProvider>
+        <AccessibilityProvider>
+          <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col font-sans selection:bg-[#E7F2EE] selection:text-[#1D1D1F]">
+            {/* 1. Global Navigation Bar (patient mode simplified inside Header; staff modes untouched) */}
+            <Header
+              onToggleAi={openAiDrawer}
+              onToggleNotifications={() => setShowNotificationDrawer(true)}
+              onToggleQaPanel={() => setShowQaPanel(true)}
+              onLogout={() => setTick((t) => t + 1)}
+              onToggleMobileMenu={
+                currentUser.role === 'patient'
+                  ? () => setIsPatientMenuOpen((prev) => !prev)
+                  : undefined
+              }
+              unreadCount={unreadCount}
+            />
 
-          {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
-          <main className="flex-1">
-            {currentUser.role === 'patient' && (
-              <PatientWorkspace
-                patientTab={patientTab}
-                setPatientTab={setPatientTab}
-                pendingConfirmations={pendingConfirmations}
-                setShowNotificationDrawer={setShowNotificationDrawer}
-                setShowAiDrawer={setShowAiDrawer}
-                isCareTab={isCareTab}
-              />
-            )}
+            {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
+            <main className="flex-1">
+              <AnimatePresence mode="wait">
+                {currentUser.role === 'patient' && (
+                  <PageTransitionWrapper routeKey="role-patient">
+                    <PatientWorkspace
+                      patientTab={patientTab}
+                      setPatientTab={setPatientTab}
+                      pendingConfirmations={pendingConfirmations}
+                      setShowNotificationDrawer={setShowNotificationDrawer}
+                      onOpenAiAssistant={openAiDrawer}
+                      isMobileMenuOpen={isPatientMenuOpen}
+                      setIsMobileMenuOpen={setIsPatientMenuOpen}
+                      isAiMinimized={isAiMinimized}
+                    />
+                  </PageTransitionWrapper>
+                )}
 
-            {currentUser.role === 'doctor' && (
-              <DoctorDashboard />
-            )}
+                {currentUser.role === 'doctor' && (
+                  <PageTransitionWrapper routeKey="role-doctor">
+                    <DoctorDashboard />
+                  </PageTransitionWrapper>
+                )}
 
-            {currentUser.role === 'nurse' && (
-              <div className="p-4 sm:p-6 lg:p-8">
-                <NurseDashboard />
-              </div>
-            )}
+                {currentUser.role === 'nurse' && (
+                  <PageTransitionWrapper routeKey="role-nurse" className="p-4 sm:p-6 lg:p-8">
+                    <NurseDashboard />
+                  </PageTransitionWrapper>
+                )}
 
-            {currentUser.role === 'management' && (
-              <div className="p-4 sm:p-6 lg:p-8">
-                <HospitalManagementDashboard />
-              </div>
-            )}
-          </main>
+                {currentUser.role === 'management' && (
+                  <PageTransitionWrapper routeKey="role-management" className="p-4 sm:p-6 lg:p-8">
+                    <HospitalManagementDashboard />
+                  </PageTransitionWrapper>
+                )}
+              </AnimatePresence>
+            </main>
 
-          {/* 3. Drawers & Overlays */}
-          <NotificationDrawer
-            isOpen={showNotificationDrawer}
-            onClose={() => setShowNotificationDrawer(false)}
-            onSelectAction={handleNotificationAction}
-          />
+            {/* 3. Drawers & Overlays */}
+            <NotificationDrawer
+              isOpen={showNotificationDrawer}
+              onClose={() => setShowNotificationDrawer(false)}
+              onSelectAction={handleNotificationAction}
+            />
 
-          <AiMedicalDrawer
-            isOpen={showAiDrawer}
-            onClose={() => setShowAiDrawer(false)}
-          />
+            <AiMedicalDrawer
+              isOpen={showAiDrawer}
+              onClose={closeAiDrawer}
+              onMinimize={minimizeAiDrawer}
+            />
 
-          <DemoQaPanel
-            isOpen={showQaPanel}
-            onClose={() => setShowQaPanel(false)}
-          />
-        </div>
-      </AccessibilityProvider>
-    </LanguageProvider>
+            <DemoQaPanel
+              isOpen={showQaPanel}
+              onClose={() => setShowQaPanel(false)}
+            />
+          </div>
+        </AccessibilityProvider>
+      </LanguageProvider>
+    </MotionConfig>
   );
 }

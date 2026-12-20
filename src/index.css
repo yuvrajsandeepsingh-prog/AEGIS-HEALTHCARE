@@ -1,1 +1,191 @@
 @import "tailwindcss";
+
+@layer base {
+  :root {
+    --aegis-white: #FFFFFF;
+    --aegis-offwhite: #F5F5F7;
+    --aegis-green: #287C73;
+    --aegis-green-hover: #1F655D;
+    --aegis-mint: #E7F2EE;
+    --aegis-sage: #D5E8DF;
+    --aegis-ink: #1D1D1F;
+    --aegis-muted: #626B73;
+    --aegis-border: #E2E8ED;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FFFFFF;
+    color: #1D1D1F;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #FFFFFF;
+    color: #1D1D1F;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .glass-surface {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid #E2E8ED;
+  }
+
+  .glass-dark {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid #E2E8ED;
+    box-shadow: 0 24px 60px -15px rgba(29, 29, 31, 0.08), inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+  }
+
+  .glass-dark-subtle {
+    background: rgba(255, 255, 255, 0.76);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid #E2E8ED;
+    box-shadow: 0 12px 32px -12px rgba(29, 29, 31, 0.06), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@keyframes ecgTrace {
+  0% {
+    stroke-dashoffset: 620;
+    opacity: 0.25;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.25;
+  }
+}
+
+.animate-ecg-trace {
+  stroke-dasharray: 620;
+  animation: ecgTrace 3.4s linear infinite;
+}
+
+@keyframes meshDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(3%, -2%, 0) scale(1.06);
+  }
+  66% {
+    transform: translate3d(-2.5%, 2.5%, 0) scale(0.96);
+  }
+}
+
+.animate-mesh-drift {
+  animation: meshDrift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-mesh-drift-reverse {
+  animation: meshDrift 22s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+@keyframes heartbeatScale {
+  0%, 100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.09);
+  }
+  28% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.06);
+  }
+  70% {
+    transform: scale(1);
+  }
+}
+
+.animate-heartbeat {
+  animation: heartbeatScale 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes borderScan {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-border-scan {
+  animation: borderScan 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes gradientTextFlow {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.animate-gradient-text {
+  background-size: 200% 200%;
+  animation: gradientTextFlow 6s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-ecg-trace,
+  .animate-mesh-drift,
+  .animate-mesh-drift-reverse,
+  .animate-heartbeat,
+  .animate-float-slow,
+  .animate-border-scan,
+  .animate-gradient-text {
+    animation: none !important;
+  }
+}

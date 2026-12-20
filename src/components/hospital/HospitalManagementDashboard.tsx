@@ -53,6 +53,8 @@ import { NewAdmissionModal } from './NewAdmissionModal';
 import { AssignStaffModal } from './AssignStaffModal';
 import { DischargeReviewModal } from './DischargeReviewModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { AnimatePresence } from 'motion/react';
+import { PageTransitionWrapper } from '../common/MotionPrimitives';
 
 export const HospitalManagementDashboard: React.FC = () => {
   // Navigation State
@@ -197,33 +199,33 @@ export const HospitalManagementDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F5F5F7] flex flex-col font-sans text-[#1D1D1F]">
       {/* Top Header Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+      <header className="bg-[#FFFFFF]/88 backdrop-blur-xl border-b border-[#E2E8ED] sticky top-0 z-30 shadow-xs">
         <div className="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             {/* Mobile Hamburger Menu Toggle */}
             <button
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="lg:hidden p-2 rounded-xl text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors"
               title="Open Navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#287C73] flex items-center justify-center text-white font-bold shadow-xs">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-slate-900 leading-none">
+                <h1 className="text-base font-bold text-[#1D1D1F] leading-none">
                   St. Jude Memorial Hospital
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E4EDF8] text-[#2B5B84] border border-[#CDDDF0]">
                   Administration Command Center
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5 hidden sm:block">
+              <p className="text-xs text-[#626B73] mt-0.5 hidden sm:block">
                 Healthcare Operations, Inpatient Census, Billing & Regulatory Compliance Console
               </p>
             </div>
@@ -235,7 +237,7 @@ export const HospitalManagementDashboard: React.FC = () => {
                 setNewAdmissionInitialRoom(undefined);
                 setIsNewAdmissionOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#287C73] hover:bg-[#1F655D] text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Admission</span>
@@ -243,7 +245,7 @@ export const HospitalManagementDashboard: React.FC = () => {
 
             <button
               onClick={loadData}
-              className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200"
+              className="p-2 text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] rounded-xl transition-colors border border-[#E2E8ED]"
               title="Refresh records"
             >
               <RefreshCw className="w-4 h-4" />
@@ -271,12 +273,17 @@ export const HospitalManagementDashboard: React.FC = () => {
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 w-full max-w-7xl">
           {/* Toast alert */}
           {toastMessage && (
-            <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 border border-slate-700 animate-in fade-in slide-in-from-bottom-3">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <div className="fixed bottom-6 right-6 z-50 bg-[#FFFFFF] text-[#1D1D1F] px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 border border-[#E2E8ED] animate-in fade-in slide-in-from-bottom-3">
+              <span className="w-2 h-2 rounded-full bg-[#287C73]"></span>
               {toastMessage}
             </div>
           )}
 
+          <AnimatePresence mode="wait">
+            <PageTransitionWrapper
+              key={`${activeTab}_${selectedDoctorId || ''}_${selectedNurseId || ''}`}
+              routeKey={`${activeTab}_${selectedDoctorId || ''}_${selectedNurseId || ''}`}
+            >
           {/* 1. Overview */}
           {activeTab === 'overview' && (
             <HospitalOverviewTab
@@ -531,6 +538,8 @@ export const HospitalManagementDashboard: React.FC = () => {
           {activeTab === 'admin_settings' && (
             <AdminSettingsView onShowToast={showToast} />
           )}
+            </PageTransitionWrapper>
+          </AnimatePresence>
         </main>
       </div>
 

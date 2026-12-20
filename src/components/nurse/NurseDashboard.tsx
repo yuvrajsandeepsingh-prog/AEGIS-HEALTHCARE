@@ -18,6 +18,8 @@ import { healthStore } from '../../services/healthStore';
 import { CareTask, Patient } from '../../types';
 import { getCareEventLabel, getShortEventLabel, getCareSettingDescriptor } from '../../utils/careFormatters';
 import { SmartCareTimeline } from '../patient/SmartCareTimeline';
+import { motion, AnimatePresence } from 'motion/react';
+import { AnimatedEcgLine, PageTransitionWrapper } from '../common/MotionPrimitives';
 
 export const NurseDashboard: React.FC = () => {
   const nurse = healthStore.getCurrentUser();
@@ -61,32 +63,40 @@ export const NurseDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Nurse Header */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Nurse Header — Apple-Inspired Light Command Banner */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FFFFFF] via-[#E7F2EE]/75 to-[#E4EDF8]/70 text-[#1D1D1F] p-6 border border-[#E2E8ED] shadow-sm space-y-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 right-10 w-72 h-72 rounded-full bg-[#E7F2EE]/90 blur-3xl animate-mesh-drift"
+        />
+        <div className="pointer-events-none absolute right-6 top-3 w-64 opacity-30 hidden md:block">
+          <AnimatedEcgLine className="w-full h-10" strokeColor="#287C73" glow={true} />
+        </div>
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-[#287C73] text-white flex items-center justify-center font-bold text-base shadow-sm shrink-0">
               <Activity className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl font-extrabold text-[#1D1D1F] tracking-tight">
                   {nurse.name}
                 </h1>
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#E7F2EE] text-[#287C73] border border-[#CFE3DC]">
                   Lead Inpatient Nurse (RN)
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {nurse.department} · License: {nurse.licenseNumber} · Current Shift Clock: {simulatedTime}
+              <p className="text-xs text-[#626B73] mt-0.5">
+                {nurse.department} · License: <span className="font-mono text-[#1D1D1F]">{nurse.licenseNumber}</span> · Current Shift Clock: <span className="font-mono text-[#287C73] font-semibold">{simulatedTime}</span>
               </p>
             </div>
           </div>
         </div>
 
         {/* Ward Bed Census Quick Selector */}
-        <div className="pt-3 border-t border-slate-100 space-y-2">
-          <span className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">
+        <div className="relative z-10 pt-3.5 border-t border-[#E2E8ED] space-y-2">
+          <span className="text-[11px] font-bold uppercase text-[#626B73] tracking-wider">
             Ward 4B Bed Roster
           </span>
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -98,15 +108,15 @@ export const NurseDashboard: React.FC = () => {
                   onClick={() => healthStore.setSelectedPatientId(pat.id)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-medium border text-left shrink-0 transition-all ${
                     isSelected
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold shadow-2xs'
-                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
+                      ? 'bg-[#E7F2EE] border-[#287C73]/50 text-[#1D1D1F] font-bold shadow-xs'
+                      : 'bg-white/85 border-[#E2E8ED] hover:bg-[#F5F5F7] text-[#626B73]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="font-bold">{pat.roomNumber}</span>
-                    <span>· {pat.name}</span>
+                    <span className="font-bold text-[#287C73]">{pat.roomNumber}</span>
+                    <span className={isSelected ? 'text-[#1D1D1F]' : 'text-[#1D1D1F]'}>· {pat.name}</span>
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[200px]">
+                  <div className="text-[10px] text-[#626B73] mt-0.5 truncate max-w-[200px]">
                     Allergies: {pat.allergies.join(', ') || 'NKDA'}
                   </div>
                 </button>
@@ -116,45 +126,45 @@ export const NurseDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center p-1 bg-slate-100 rounded-xl text-xs">
-        <button
-          onClick={() => setActiveTab('tasks')}
-          className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-            activeTab === 'tasks' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Care Tasks To Execute ({pendingTasks.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('confirmations')}
-          className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-1.5 ${
-            activeTab === 'confirmations' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>Awaiting Patient Confirmation ({awaitingPatientTasks.length})</span>
-          {awaitingPatientTasks.length > 0 && (
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('mar')}
-          className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-            activeTab === 'mar' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          MAR Administration History
-        </button>
-        <button
-          onClick={() => setActiveTab('timeline')}
-          className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-            activeTab === 'timeline' ? 'bg-white text-slate-900 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Smart Care Timeline
-        </button>
+      {/* Tabs with Spring Active Indicator */}
+      <div className="flex items-center gap-1 p-1 bg-[#F5F5F7] border border-[#E2E8ED] backdrop-blur-sm rounded-xl text-xs overflow-x-auto">
+        {(
+          [
+            { id: 'tasks', label: `Care Tasks To Execute (${pendingTasks.length})` },
+            { id: 'confirmations', label: `Awaiting Patient Confirmation (${awaitingPatientTasks.length})` },
+            { id: 'mar', label: 'MAR Administration History' },
+            { id: 'timeline', label: 'Smart Care Timeline' }
+          ] as const
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-1.5 shrink-0 ${
+                isActive ? 'text-[#1D1D1F] font-bold' : 'text-[#626B73] hover:text-[#1D1D1F]'
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="nurseTabIndicator"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  className="absolute inset-0 bg-white rounded-lg shadow-2xs"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+              {tab.id === 'confirmations' && awaitingPatientTasks.length > 0 && (
+                <span className="relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 tabular-nums">
+                  {awaitingPatientTasks.length}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
+      <AnimatePresence mode="wait">
+        <PageTransitionWrapper key={activeTab} routeKey={activeTab}>
       {/* Tab 1: Tasks to Execute */}
       {activeTab === 'tasks' && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -201,7 +211,7 @@ export const NurseDashboard: React.FC = () => {
 
                       <button
                         onClick={() => setTaskToRecord(task)}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs shadow-xs shrink-0 flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] text-white font-semibold text-xs shadow-xs shrink-0 flex items-center gap-1.5"
                       >
                         <Check className="w-4 h-4" />
                         <span>Record Outcome</span>
@@ -347,6 +357,8 @@ export const NurseDashboard: React.FC = () => {
       {activeTab === 'timeline' && (
         <SmartCareTimeline patientId={selectedPatient.id} userRole="nurse" />
       )}
+        </PageTransitionWrapper>
+      </AnimatePresence>
 
       {/* Modal: Record Task Completion */}
       {taskToRecord && (
