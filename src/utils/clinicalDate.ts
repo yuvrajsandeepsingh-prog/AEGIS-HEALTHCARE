@@ -27,10 +27,116 @@ export interface CareVerificationMeta {
   requiresReviewAction: boolean;
 }
 
+/**
+ * Parses 12-hour ("01:00 PM", "9:00 AM") or 24-hour ("13:00", "09:30") time strings
+ * into minutes since midnight so chronological sorting works accurately across all views.
+ */
 export function parseTimeToMinutes(timeStr: string): number {
-  const match = timeStr.match(/(\d{1,2}):(\d{2})/);
+  if (!timeStr) return 0;
+  const trimmed = timeStr.trim();
+  const match = trimmed.match(/(\d{1,2}):(\d{2})(?:\s*(AM|PM))?/i);
   if (!match) return 0;
-  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) {
+    hours += 12;
+  } else if (meridiem === 'AM' && hours === 12) {
+    hours = 0;
+  }
+  return hours * 60 + minutes;
+}
+
+const PROFESSIONAL_CREDENTIALS = new Set([
+  'md',
+  'mbbs',
+  'ms',
+  'facs',
+  'do',
+  'phd',
+  'frcs',
+  'mrcp',
+  'dnb',
+  'dm',
+  'mch',
+  'rn',
+  'bsn',
+  'msn',
+  'np',
+  'pa',
+  'pac',
+  'facc',
+  'faap',
+  'jr',
+  'sr',
+  'ii',
+  'iii'
+]);
+
+/**
+ * Extracts a physician's surname from structured or formatted names while excluding
+ * honorifics ("Dr.") and trailing professional credentials ("MD", "MBBS", "MS", "FACS", etc.).
+ */
+export function formatDoctorLastName(fullName?: string): string {
+  if (!fullName) return 'Physician';
+  const withoutPrefix = fullName.trim().replace(/^dr\.?\s+/i, '');
+  const beforeComma = withoutPrefix.split(',')[0].trim();
+  const tokens = beforeComma
+    .split(/\s+/)
+    .map((t) => t.replace(/[.,;]+$/g, '').trim())
+    .filter(Boolean);
+
+  while (tokens.length > 1) {
+    const tail = tokens[tokens.length - 1].toLowerCase().replace(/[^a-z]/g, '');
+    if (PROFESSIONAL_CREDENTIALS.has(tail)) {
+      tokens.pop();
+    } else {
+      break;
+    }
+  }
+
+  return tokens[tokens.length - 1] || beforeComma || fullName.trim();
+}
+
+/**
+ * Formats patient ward/bed location cleanly without duplicating bed tokens
+ * (e.g. "Ward 4B - Bed 402" + "402" -> "Ward 4B · Bed 402").
+ */
+export function formatPatientLocation(
+  patient: { admissionStatus?: string; roomNumber?: string; bedNumber?: string },
+  bed?: { roomNumber?: string; bedNumber?: string } | null
+): string {
+  if (patient.admissionStatus === 'post_discharge') {
+    return 'Home Care (Post-Discharge)';
+  }
+  if (patient.admissionStatus === 'outpatient') {
+    return 'Outpatient Follow-Up';
+  }
+
+  const rawRoom = (bed?.roomNumber || patient.roomNumber || '').trim();
+  const rawBed = (bed?.bedNumber || patient.bedNumber || '').trim();
+
+  if (!rawRoom && !rawBed) {
+    return patient.admissionStatus === 'observation' ? 'Observation Unit' : 'Unallocated Inpatient';
+  }
+
+  // Normalize "Ward 4B - Bed 402" -> "Ward 4B · Bed 402"
+  const cleanRoom = rawRoom.replace(/\s*[-–—]\s*(?=bed\s|room\s|bay\s)/i, ' · ');
+
+  if (!rawBed) return cleanRoom;
+
+  // Avoid duplicating bed number if room string already includes it (e.g. "Bed 402" contains "402")
+  const normalizedBedToken = rawBed.replace(/^bed\s*/i, '').trim().toLowerCase();
+  const roomLower = cleanRoom.toLowerCase();
+  if (
+    roomLower.includes(rawBed.toLowerCase()) ||
+    (normalizedBedToken && new RegExp(`\\b${normalizedBedToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cleanRoom))
+  ) {
+    return cleanRoom;
+  }
+
+  const bedLabel = /^bed\s/i.test(rawBed) ? rawBed : `Bed ${rawBed}`;
+  return cleanRoom ? `${cleanRoom} · ${bedLabel}` : bedLabel;
 }
 
 /** Formats YYYY-MM-DD or ISO timestamp as a readable date like "Saturday, October 10, 2026". */

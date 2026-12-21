@@ -9,8 +9,18 @@
     --aegis-mint: #E7F2EE;
     --aegis-sage: #D5E8DF;
     --aegis-ink: #1D1D1F;
-    --aegis-muted: #626B73;
+    --aegis-muted: #586169;
+    --aegis-muted-strong: #464F57;
     --aegis-border: #E2E8ED;
+
+    /* Centralized AegisHealth dashboard typography tokens (readability at 100% browser zoom) */
+    --aegis-text-page-title: 1.75rem;      /* 28px */
+    --aegis-text-section-title: 1.125rem;  /* 18px */
+    --aegis-text-card-title: 0.96875rem;   /* 15.5px */
+    --aegis-text-body: 0.9375rem;          /* 15px */
+    --aegis-text-control: 0.875rem;        /* 14px */
+    --aegis-text-meta: 0.8125rem;          /* 13px */
+    --aegis-text-badge: 0.75rem;           /* 12px */
   }
 
   html {
@@ -31,6 +41,63 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Scoped portal readability uplift — never modifies Landing Page, zero zoom/scale transforms */
+  .aegis-portal {
+    font-size: var(--aegis-text-body);
+    line-height: 1.5;
+  }
+
+  .aegis-portal .text-\[9px\],
+  .aegis-portal .text-\[10px\] {
+    font-size: var(--aegis-text-badge);
+    line-height: 1.35;
+  }
+
+  .aegis-portal .text-\[11px\] {
+    font-size: var(--aegis-text-meta);
+    line-height: 1.4;
+  }
+
+  .aegis-portal .text-xs {
+    font-size: var(--aegis-text-meta);
+    line-height: 1.45;
+  }
+
+  .aegis-portal .text-sm {
+    font-size: var(--aegis-text-control);
+    line-height: 1.5;
+  }
+
+  .aegis-portal table th {
+    font-size: var(--aegis-text-meta);
+    line-height: 1.35;
+  }
+
+  .aegis-portal table td {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .aegis-portal input,
+  .aegis-portal select,
+  .aegis-portal textarea {
+    font-size: var(--aegis-text-control);
+  }
+
+  /* Improved contrast for muted secondary descriptions inside light portals */
+  .aegis-portal .text-slate-400 {
+    color: #5C6670;
+  }
+
+  .aegis-portal .text-\[\#8E969E\] {
+    color: #5C6670;
+  }
+
+  .aegis-portal :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #287C73;
+    outline-offset: 2px;
   }
 }
 

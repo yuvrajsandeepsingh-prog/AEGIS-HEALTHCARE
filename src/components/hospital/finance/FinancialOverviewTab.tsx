@@ -72,16 +72,31 @@ export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
 
   const totalExpenseCategoryAmount = expenseCategoriesList.reduce((sum, item) => sum + item.amount, 0);
 
-  // Daily Trend Mockup based on underlying data for visual chart
-  const trendDays = [
-    { day: '05 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.08), expenses: Math.round(stats.hospitalExpenses * 0.09) },
-    { day: '06 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.11), expenses: Math.round(stats.hospitalExpenses * 0.12) },
-    { day: '07 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.14), expenses: Math.round(stats.hospitalExpenses * 0.10) },
-    { day: '08 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.18), expenses: Math.round(stats.hospitalExpenses * 0.15) },
-    { day: '09 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.22), expenses: Math.round(stats.hospitalExpenses * 0.20) },
-    { day: '10 Oct', amount: Math.round(stats.grossPaymentsReceived * 0.15), expenses: Math.round(stats.hospitalExpenses * 0.18) },
-    { day: '11 Oct (Today)', amount: stats.paymentsReceivedToday, expenses: stats.hospitalExpensesToday }
-  ];
+  // Real daily inflows & paid expenses from central healthStore (no fabricated trend multipliers)
+  const simulatedDateStr = healthStore.getSimulatedDate();
+  const formattedTodayLabel = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(`${simulatedDateStr}T12:00:00Z`));
+  const formattedTodayShort = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC'
+  }).format(new Date(`${simulatedDateStr}T12:00:00Z`));
+  const formattedMonthLabel = new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(`${simulatedDateStr}T12:00:00Z`));
+  const invoicesCount = healthStore.getInvoices().length;
+
+  const trendDays = healthStore.getDailyFinancialSeries(7).map((d) => ({
+    day: d.label,
+    amount: d.inflow,
+    expenses: d.expenses
+  }));
 
   const maxTrend = Math.max(...trendDays.map((d) => Math.max(d.amount, d.expenses)), 1000);
 
@@ -104,7 +119,7 @@ export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
           <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-2xl text-xs">
             {(
               [
-                { id: 'today', label: 'Today (11 Oct)' },
+                { id: 'today', label: `Today (${formattedTodayShort})` },
                 { id: 'week', label: 'This Week' },
                 { id: 'month', label: 'This Month' },
                 { id: 'last_month', label: 'Last Month' },
@@ -273,7 +288,7 @@ export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
           >
             <span className="text-[11px] font-medium text-slate-500 block">Total Patient Billings</span>
             <span className="text-base font-bold text-slate-900 mt-1 block">{formatCurrency(stats.totalPatientBillings)}</span>
-            <span className="text-[10px] text-slate-400 block">Across 85 Invoices</span>
+            <span className="text-[10px] text-slate-400 block">Across {invoicesCount} Invoices</span>
           </div>
 
           {/* Payments Received Today */}
@@ -283,7 +298,7 @@ export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
           >
             <span className="text-[11px] font-medium text-slate-500 block">Collections Today</span>
             <span className="text-base font-bold text-emerald-800 mt-1 block">{formatCurrency(stats.paymentsReceivedToday)}</span>
-            <span className="text-[10px] text-slate-400 block">11 Oct 2026</span>
+            <span className="text-[10px] text-slate-400 block">{formattedTodayLabel}</span>
           </div>
 
           {/* Payments Received This Week */}
@@ -303,7 +318,7 @@ export const FinancialOverviewTab: React.FC<FinancialOverviewTabProps> = ({
           >
             <span className="text-[11px] font-medium text-slate-500 block">Collections This Month</span>
             <span className="text-base font-bold text-emerald-800 mt-1 block">{formatCurrency(stats.paymentsReceivedThisMonth)}</span>
-            <span className="text-[10px] text-slate-400 block">October 2026</span>
+            <span className="text-[10px] text-slate-400 block">{formattedMonthLabel}</span>
           </div>
 
           {/* Total Payments Received Overall */}

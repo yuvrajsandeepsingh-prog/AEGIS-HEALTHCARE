@@ -1,14 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { Activity } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
 import { BiometricModal } from './BiometricModal';
 import { RegisterModal } from './RegisterModal';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
 import { useReducedMotionPreference } from '../common/MotionPrimitives';
 import { LandingNavbar } from '../landing/LandingNavbar';
-import { HeroSection } from '../landing/HeroSection';
+import { HeroSection, type LandingRoleKey } from '../landing/HeroSection';
 import { OurStorySection } from '../landing/OurStorySection';
-import { CoreFeaturesSection } from '../landing/CoreFeaturesSection';
+import { PatientJourneySection } from '../landing/PatientJourneySection';
 import { ConnectedPortalsSection } from '../landing/ConnectedPortalsSection';
+import { CoreFeaturesSection } from '../landing/CoreFeaturesSection';
+import { VerificationWorkflowSection } from '../landing/VerificationWorkflowSection';
+import { AnatomyShowcaseSection } from '../landing/AnatomyShowcaseSection';
+import { OperationsShowcaseSection } from '../landing/OperationsShowcaseSection';
 import { EnterAegisSection } from '../landing/EnterAegisSection';
 
 interface LoginPageProps {
@@ -29,17 +34,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const isReduced = useReducedMotionPreference();
-  const [cursorPx, setCursorPx] = useState<{ x: number; y: number }>({ x: 640, y: 360 });
-
-  useEffect(() => {
-    if (isReduced) return;
-    const onMove = (e: PointerEvent) => {
-      setCursorPx({ x: e.clientX, y: e.clientY });
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
-  }, [isReduced]);
-
   const demoAccounts = healthStore.getAccounts();
 
   const scrollToSection = (sectionId: string) => {
@@ -78,6 +72,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     }, 200);
   };
 
+  const handleQuickRoleLogin = (role: LandingRoleKey) => {
+    const targetRole = role === 'admin' ? 'management' : role;
+    const match = demoAccounts.find(
+      (acc) => acc.role === targetRole && acc.id !== 'usr_doc_pending'
+    );
+    if (match) {
+      handleQuickDemoLogin(match.id);
+    } else {
+      scrollToSection('enter-aegishealth');
+    }
+  };
+
   const fillCredentialsOnly = (email: string, pass: string) => {
     setIdentifier(email);
     setPassword(pass);
@@ -86,28 +92,39 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-[#1D1D1F] flex flex-col relative overflow-x-clip font-sans selection:bg-[#E7F2EE] selection:text-[#1D1D1F]">
-      {/* Minimal Top Navigation + Continuous Scroll Progress */}
+      {/* Sticky Navbar + Continuous Scroll Progress */}
       <LandingNavbar onNavigateSection={scrollToSection} />
 
-      {/* 5-Section Scroll-Driven Storytelling & Authentication Journey */}
       <main className="flex-1">
-        {/* SECTION 01 — HERO EXPERIENCE */}
+        {/* 01 — Cinematic Hero with Interactive Ecosystem */}
         <HeroSection
-          onExplore={() => scrollToSection('our-story')}
-          onDirectSignIn={() => scrollToSection('enter-aegishealth')}
-          cursorPx={cursorPx}
+          onExploreDemo={() => scrollToSection('enter-aegishealth')}
+          onDiscoverPlatform={() => scrollToSection('our-story')}
+          onQuickRoleLogin={handleQuickRoleLogin}
         />
 
-        {/* SECTION 02 — OUR STORY */}
+        {/* 02 — Connected Healthcare Story */}
         <OurStorySection />
 
-        {/* SECTION 03 — CORE FEATURES */}
+        {/* 03 — Signature Interactive Patient Journey */}
+        <PatientJourneySection />
+
+        {/* 04 — Interactive Four-Portal Showcase */}
+        <ConnectedPortalsSection onQuickRoleLogin={handleQuickRoleLogin} />
+
+        {/* 05 — Core Platform Features */}
         <CoreFeaturesSection />
 
-        {/* SECTION 04 — CONNECTED HEALTHCARE */}
-        <ConnectedPortalsSection />
+        {/* 06 — Four-Hour Care Verification Workflow */}
+        <VerificationWorkflowSection />
 
-        {/* SECTION 05 — ENTER AEGISHEALTH */}
+        {/* 07 — Interactive 3D Body Map Showcase (Lazy-Loaded WebGL Toggle) */}
+        <AnatomyShowcaseSection onExploreBodyMap={() => handleQuickRoleLogin('patient')} />
+
+        {/* 08 — Hospital Operations & Data Intelligence Snapshot */}
+        <OperationsShowcaseSection onExploreAdmin={() => handleQuickRoleLogin('admin')} />
+
+        {/* 09 — Experience AegisHealth + Preserved Auth Gateway */}
         <EnterAegisSection
           identifier={identifier}
           setIdentifier={setIdentifier}
@@ -122,6 +139,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           demoAccounts={demoAccounts}
           onSignIn={handleSignIn}
           onQuickDemoLogin={handleQuickDemoLogin}
+          onQuickRoleLogin={handleQuickRoleLogin}
           onFillCredentials={fillCredentialsOnly}
           onOpenBiometrics={() => setShowBiometrics(true)}
           onOpenForgotPassword={() => setShowForgotPassword(true)}
@@ -129,16 +147,123 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         />
       </main>
 
-      {/* Quiet Clinical Footer */}
-      <footer className="border-t border-[#E2E8ED] bg-[#FFFFFF] py-5 px-4 text-xs text-[#626B73]">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <p>© 2026 AegisHealth Clinical Systems. Protected by role-based clinical security policies.</p>
-          <div className="flex items-center gap-3 text-[#626B73] text-[11px]">
-            <span>Privacy & HIPAA Notice</span>
-            <span>·</span>
-            <span>Security Auditing Active</span>
-            <span>·</span>
-            <span className="text-[#287C73] font-medium">Demo Clinical Environment</span>
+      {/* Honest Prototype Footer */}
+      <footer className="border-t border-[#E2E8ED] bg-[#FFFFFF] py-12 px-4 sm:px-6 lg:px-8 text-[#586169]">
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+            <div className="md:col-span-5 space-y-3 text-left">
+              <button
+                type="button"
+                onClick={() => scrollToSection('hero-experience')}
+                className="inline-flex items-center gap-2.5 cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-xl bg-[#287C73] flex items-center justify-center text-white">
+                  <Activity className="w-4 h-4 stroke-[2.5]" />
+                </div>
+                <span className="text-base font-extrabold text-[#1D1D1F] tracking-tight">
+                  AegisHealth
+                </span>
+              </button>
+              <p className="text-[13px] leading-relaxed max-w-md">
+                AegisHealth is an interactive healthcare management prototype developed for
+                educational and portfolio demonstration purposes. All clinical records and patient
+                identities used within the demo are fictional. It is not intended for real clinical
+                use.
+              </p>
+            </div>
+
+            <div className="md:col-span-3 space-y-2.5 text-left">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#1D1D1F]">
+                Platform
+              </p>
+              <ul className="space-y-2 text-[13px]">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('our-story')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Our Story
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('patient-journey')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Patient Journey
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('core-features')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Core Features
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('verification-workflow')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Care Verification
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="md:col-span-4 space-y-2.5 text-left">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#1D1D1F]">
+                Explore Demo Portals
+              </p>
+              <ul className="grid grid-cols-2 gap-2 text-[13px]">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickRoleLogin('patient')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Patient Portal
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickRoleLogin('doctor')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Doctor Portal
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickRoleLogin('nurse')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Nurse Portal
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickRoleLogin('admin')}
+                    className="hover:text-[#287C73] transition-colors cursor-pointer"
+                  >
+                    Admin Portal
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="pt-6 border-t border-[#E2E8ED] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#586169]">
+            <p>© 2026 AegisHealth · Interactive Portfolio Prototype</p>
+            <p>Fictional data only · Educational demonstration</p>
           </div>
         </div>
       </footer>

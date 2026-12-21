@@ -20,6 +20,7 @@ import {
   extractDateKey,
   formatClinicalDate,
   formatClinicalTime,
+  formatDoctorLastName,
   formatShortClinicalDate,
   getCareVerificationMeta,
   parseTimeToMinutes
@@ -284,7 +285,7 @@ export const DoctorDailyWorkspace: React.FC<DoctorDailyWorkspaceProps> = ({
   }, [patients]);
 
   const greeting = getGreeting(simulatedTime);
-  const lastName = doctor.name.replace(/^Dr\.?\s+/i, '').split(' ').slice(-1)[0] || doctor.name;
+  const lastName = formatDoctorLastName(doctor.name);
 
   const getAppointmentStatusStyle = (status: Appointment['status']) => {
     switch (status) {

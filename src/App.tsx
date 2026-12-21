@@ -296,7 +296,7 @@ export default function App() {
             />
 
             {/* 2. Main Role-Specific Workspace (Role is strictly enforced from user's authenticated record) */}
-            <main className="flex-1">
+            <main className="flex-1 aegis-portal">
               <AnimatePresence mode="wait">
                 {currentUser.role === 'patient' && (
                   <PageTransitionWrapper routeKey="role-patient">

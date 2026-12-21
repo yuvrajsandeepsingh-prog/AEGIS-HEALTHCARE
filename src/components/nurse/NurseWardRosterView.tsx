@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, BedDouble, Home, Search, UserCheck } from 'lucide-react';
 import { CareTask, HospitalBed, Patient } from '../../types';
+import { formatPatientLocation } from '../../utils/clinicalDate';
 
 interface NurseWardRosterViewProps {
   nurseWard: string;
@@ -83,11 +84,11 @@ export const NurseWardRosterView: React.FC<NurseWardRosterViewProps> = ({
           {isInpatient ? (
             <div>
               <div className="font-medium text-[#1D1D1F]">
-                {bed?.roomNumber || patient.roomNumber || 'Inpatient Ward'}
+                {formatPatientLocation(patient, bed)}
               </div>
-              <div className="text-[11px] text-[#626B73]">
-                {bed?.bedNumber || patient.bedNumber || 'Bed assigned'}
-              </div>
+              {bed?.wardName && (
+                <div className="text-xs text-[#586169]">{bed.wardName}</div>
+              )}
             </div>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#287C73] bg-[#E7F2EE] border border-[#CFE3DC] px-2 py-0.5 rounded-md">

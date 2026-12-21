@@ -12,6 +12,7 @@ import { CareTask, ClinicalVitalRecord, MARItem, Patient } from '../../types';
 import {
   formatClinicalDate,
   formatClinicalTime,
+  formatPatientLocation,
   formatShortClinicalDate,
   getCareVerificationMeta
 } from '../../utils/clinicalDate';
@@ -43,14 +44,7 @@ function getAllergySummary(patient: Patient): { label: string; isAlert: boolean;
 }
 
 function getCareSettingLabel(p: Patient): string {
-  if (p.admissionStatus === 'admitted') {
-    return [p.roomNumber, p.bedNumber].filter(Boolean).join(' · ') || 'Inpatient';
-  }
-  if (p.admissionStatus === 'observation') {
-    return [p.roomNumber, p.bedNumber].filter(Boolean).join(' · ') || 'Observation';
-  }
-  if (p.admissionStatus === 'post_discharge') return 'Home Care';
-  return 'Outpatient';
+  return formatPatientLocation(p);
 }
 
 export const NurseHandoverView: React.FC<NurseHandoverViewProps> = ({

@@ -73,7 +73,7 @@ export const DemoQaPanel: React.FC<DemoQaPanelProps> = ({ isOpen, onClose }) => 
       title: 'Home Care Visit: Trocar Suture Line Cleansing & Steri-Strip Check',
       instructions: 'Inspect all 4 laparoscopic incision ports for erythema or discharge. Replace sterile dressing.',
       dueTime: simulatedTime,
-      dueDate: '2026-10-10',
+      dueDate: healthStore.getSimulatedDate(),
       priority: 'routine',
       assignedToStaffName: 'Elena Rostova, RN (Home Care Visit)'
     });
@@ -410,7 +410,7 @@ export const DemoQaPanel: React.FC<DemoQaPanelProps> = ({ isOpen, onClose }) => 
                           title: 'IV Ceftriaxone 1g Piggyback Infusion',
                           instructions: 'Infuse over 30 minutes. Monitor peripheral line patency.',
                           dueTime: simulatedTime,
-                          dueDate: '2026-10-10',
+                          dueDate: healthStore.getSimulatedDate(),
                           priority: 'urgent',
                           assignedToStaffName: 'Elena Rostova, RN'
                         });

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { CareTask, Patient } from '../../types';
 import { healthStore } from '../../services/healthStore';
-import { formatClinicalDate, formatClinicalTime } from '../../utils/clinicalDate';
+import { formatClinicalDate, formatClinicalTime, formatPatientLocation } from '../../utils/clinicalDate';
 
 type OutcomeChoice = 'completed' | 'partial' | 'patient_refused' | 'deferred';
 
@@ -75,16 +75,7 @@ function getAllergyBanner(patient: Patient) {
 }
 
 function getCareSettingLabel(patient: Patient): string {
-  if (patient.admissionStatus === 'admitted') {
-    return [patient.roomNumber, patient.bedNumber].filter(Boolean).join(' · ') || 'Inpatient Ward';
-  }
-  if (patient.admissionStatus === 'observation') {
-    return [patient.roomNumber, patient.bedNumber].filter(Boolean).join(' · ') || 'Observation Unit';
-  }
-  if (patient.admissionStatus === 'post_discharge') {
-    return 'Home Care (Post-Discharge)';
-  }
-  return 'Outpatient Clinic';
+  return formatPatientLocation(patient);
 }
 
 export const NurseRecordOutcomeModal: React.FC<NurseRecordOutcomeModalProps> = ({

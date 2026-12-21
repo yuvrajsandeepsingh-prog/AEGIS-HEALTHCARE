@@ -203,42 +203,8 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
   const totalReceivables =
     financeStats.totalOutstandingPatientBalances + financeStats.outstandingInsuranceReceivables;
 
-  // Real ward-level breakdown from healthStore.getBeds()
-  const wardBreakdown = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        wardId: string;
-        wardName: string;
-        occupied: number;
-        reserved: number;
-        cleaning: number;
-        outOfService: number;
-        available: number;
-        total: number;
-      }
-    >();
-    beds.forEach((b) => {
-      const existing = map.get(b.wardId) || {
-        wardId: b.wardId,
-        wardName: b.wardName,
-        occupied: 0,
-        reserved: 0,
-        cleaning: 0,
-        outOfService: 0,
-        available: 0,
-        total: 0
-      };
-      existing.total += 1;
-      if (b.status === 'occupied') existing.occupied += 1;
-      else if (b.status === 'reserved') existing.reserved += 1;
-      else if (b.status === 'cleaning') existing.cleaning += 1;
-      else if (b.status === 'out_of_service') existing.outOfService += 1;
-      else existing.available += 1;
-      map.set(b.wardId, existing);
-    });
-    return Array.from(map.values());
-  }, [beds]);
+  // Canonical ward-level breakdown from centralized healthStore inventory (keyed strictly by wardId)
+  const wardBreakdown = healthStore.getWardCapacitySummaries();
 
   // Real admissions & discharges grouped by date from actual encounter timestamps
   const encounterSeries = useMemo(() => {
@@ -606,8 +572,8 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
               <h2 className="text-sm font-semibold text-[#1D1D1F]">
                 Ward Capacity & Utilization
               </h2>
-              <p className="text-[11px] text-[#626B73]">
-                {stats.occupiedBeds} occupied · {stats.availableBeds ?? 0} available · {stats.reservedBeds ?? 0} reserved · {stats.cleaningBeds ?? 0} sanitizing · {stats.outOfServiceBeds ?? 0} out of service
+              <p className="text-xs text-[#586169]">
+                {stats.occupiedBeds} occupied · {stats.availableBeds ?? 0} available · {stats.reservedBeds ?? 0} reserved · {stats.cleaningBeds ?? 0} sanitizing · {stats.outOfServiceBeds ?? 0} out of service (rate uses all {stats.totalBeds} operational beds)
               </p>
             </div>
             <button
@@ -688,8 +654,8 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
             <h2 className="text-sm font-semibold text-[#1D1D1F]">
               Financial Analytics Overview
             </h2>
-            <p className="text-[11px] text-[#626B73]">
-              Reconciled cash flow reflects completed collections minus refunds and paid expenses (distinct from receivables and accounting profit).
+            <p className="text-xs text-[#586169]">
+              Gross Collections ({formatINR(financeStats.grossPaymentsReceived)}) − Completed Refunds ({formatINR(financeStats.refundsIssued)}) − Paid Expenses ({formatINR(financeStats.hospitalExpenses)}) = Net Reconciled Cash Flow. Receivables are tracked separately.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -724,10 +690,11 @@ export const HospitalOverviewTab: React.FC<HospitalOverviewTabProps> = ({
             onClick={() => onNavigateTab('finance_patient_payments')}
             className="text-left rounded-xl border border-[#E2E8ED] bg-[#F5F5F7]/60 p-3 hover:border-[#287C73]/50 cursor-pointer"
           >
-            <p className="text-[11px] text-[#626B73]">Patient Collections</p>
+            <p className="text-xs text-[#586169]">Net Patient Collections</p>
             <p className="text-base font-semibold text-[#1D1D1F] tabular-nums mt-1">
               {formatINR(financeStats.netPatientCollections)}
             </p>
+            <p className="text-[11px] text-[#586169] mt-0.5">After {formatINR(financeStats.refundsIssued)} refunds</p>
           </button>
           <button
             type="button"

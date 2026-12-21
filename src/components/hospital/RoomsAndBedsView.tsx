@@ -27,6 +27,7 @@ import { healthStore } from '../../services/healthStore';
 interface RoomsAndBedsViewProps {
   patients: Patient[];
   departments: DepartmentInfo[];
+  initialTab?: 'bed_map' | 'unallocated';
   onAdmitToBed?: (room: string) => void;
   onSelectPatient: (patient: Patient) => void;
   onDischargePatient: (patient: Patient) => void;
@@ -35,14 +36,23 @@ interface RoomsAndBedsViewProps {
 export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
   patients,
   departments,
+  initialTab = 'bed_map',
   onAdmitToBed,
   onSelectPatient,
   onDischargePatient
 }) => {
+  const [viewMode, setViewMode] = useState<'bed_map' | 'unallocated'>(initialTab);
   const [selectedWard, setSelectedWard] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | BedStatus>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedBed, setSelectedBed] = useState<HospitalBed | null>(null);
+  const [allocatingPatient, setAllocatingPatient] = useState<Patient | null>(null);
+  const [chosenBedId, setChosenBedId] = useState<string>('');
+  const [allocationError, setAllocationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setViewMode(initialTab);
+  }, [initialTab]);
 
   // Quick action modal states
   const [reserveNotes, setReserveNotes] = useState<string>('');
@@ -78,16 +88,17 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Institutional wards config
-  const WARDS = [
-    { id: 'Ward 4B', name: 'Post-Surgical Inpatient Ward 4B', type: 'Inpatient' },
-    { id: 'Ward 5D', name: 'Pulmonary & Internal Medicine Ward 5D', type: 'Inpatient' },
-    { id: 'ICU', name: 'Surgical & Medical Intensive Care Unit (ICU)', type: 'Critical Care' },
-    { id: 'Cardiac CCU', name: 'Cardiac Care & Telemetry Unit (CCU)', type: 'Critical Care' },
-    { id: 'Pediatric', name: 'Pediatric & Neonatal Inpatient Ward', type: 'Pediatric' },
-    { id: 'Deluxe Suite', name: 'Executive Deluxe Inpatient Suites', type: 'Premium' },
-    { id: 'Ambulatory', name: 'Day-Surgery & Ambulatory Care Observation', type: 'Day Care' }
-  ];
+  // Canonical institutional wards sourced directly from central healthStore inventory (keyed by wardId)
+  const wardSummaries = healthStore.getWardCapacitySummaries();
+  const WARDS = wardSummaries.map((w) => ({
+    id: w.wardId,
+    name: w.wardName,
+    type: w.wardType
+  }));
+
+  // Active inpatient encounters with no linked occupied bed record
+  const unallocatedInpatients = healthStore.getUnallocatedInpatients();
+  const allocatableBeds = beds.filter((b) => b.status === 'available' || b.status === 'reserved');
 
   // Metrics
   const totalBedsHospital = beds.length;
@@ -96,13 +107,15 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
   const cleaningBedsCount = beds.filter((b) => b.status === 'cleaning').length;
   const reservedBedsCount = beds.filter((b) => b.status === 'reserved').length;
   const outOfServiceBedsCount = beds.filter((b) => b.status === 'out_of_service').length;
+  const activeUsableBeds = Math.max(0, totalBedsHospital - outOfServiceBedsCount);
   const occupancyPct = totalBedsHospital > 0 ? Math.round((occupiedBedsCount / totalBedsHospital) * 100) : 0;
+  const activeOccupancyPct = activeUsableBeds > 0 ? Math.round((occupiedBedsCount / activeUsableBeds) * 100) : 0;
 
   const formatCurrency = (val: number) => '₹' + Math.round(val).toLocaleString('en-IN');
 
-  // Filtered beds
+  // Filtered beds — strictly matched by canonical wardId
   const filteredBeds = beds.filter((bed) => {
-    const matchesWard = selectedWard === 'all' || bed.wardName.toLowerCase().includes(selectedWard.toLowerCase());
+    const matchesWard = selectedWard === 'all' || bed.wardId === selectedWard;
     const matchesStatus = statusFilter === 'all' || bed.status === statusFilter;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -117,6 +130,23 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
 
     return matchesWard && matchesStatus && matchesSearch;
   });
+
+  const handleConfirmAllocation = () => {
+    if (!allocatingPatient || !chosenBedId) {
+      setAllocationError('Please select an available or reserved bed.');
+      return;
+    }
+    const res = healthStore.allocateBedToPatient(chosenBedId, allocatingPatient.id);
+    if (!res.success) {
+      setAllocationError(res.error || 'Could not allocate selected bed.');
+      return;
+    }
+    showToast(`Allocated bed ${chosenBedId} to ${allocatingPatient.name}.`);
+    setAllocatingPatient(null);
+    setChosenBedId('');
+    setAllocationError(null);
+    refreshBeds();
+  };
 
   // Action Handlers
   const handleCompleteSanitization = (bedId: string) => {
@@ -217,33 +247,230 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
       )}
 
       {/* Header Banner */}
-      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Bed className="w-5 h-5 text-indigo-600" />
-              Interactive Hospital Bed Map & Ward Capacity Console
-            </h3>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200">
-              {occupancyPct}% Institutional Occupancy
-            </span>
+      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Bed className="w-5 h-5 text-[#287C73]" />
+                Interactive Hospital Bed Map & Ward Capacity Console
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#E7F2EE] text-[#1E5E57] border border-[#CFE3DC]">
+                {occupancyPct}% Operational ({occupiedBedsCount}/{totalBedsHospital})
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                {activeOccupancyPct}% Active Usable ({occupiedBedsCount}/{activeUsableBeds})
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Occupancy denominator: total operational beds ({totalBedsHospital}) includes {outOfServiceBedsCount} out-of-service bed(s). Active usable capacity excludes out-of-service beds.
+            </p>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Real-time census across {totalBedsHospital} operational beds: click any bed tile to admit, inspect clinical assignments, process discharge, or complete turnover sanitization.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => refreshBeds()}
-            className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 text-xs font-medium flex items-center gap-1.5"
-            title="Refresh bed census"
-          >
-            <RefreshCw className="w-4 h-4" />
-            <span>Refresh Census</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('bed_map')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'bed_map'
+                    ? 'bg-[#287C73] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Bed Map ({totalBedsHospital})
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('unallocated')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  viewMode === 'unallocated'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-amber-800 hover:bg-amber-50'
+                }`}
+              >
+                <span>Awaiting Bed Allocation</span>
+                <span className="tabular-nums font-bold">({unallocatedInpatients.length})</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => refreshBeds()}
+              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              title="Refresh bed census"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Dedicated Unallocated Active Inpatient Encounters Queue */}
+      {viewMode === 'unallocated' && (
+        <div className="bg-white rounded-3xl border border-amber-200 shadow-xs overflow-hidden">
+          <div className="p-5 bg-amber-50/70 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-700" />
+                Active Inpatient Encounters Requiring Bed Allocation ({unallocatedInpatients.length})
+              </h4>
+              <p className="text-xs text-amber-900/80 mt-0.5">
+                These active admitted encounters do not currently link to an occupied bed record in the central Bed Map. Home-care and discharged patients are excluded. No beds are auto-assigned.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewMode('bed_map')}
+              className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-100 cursor-pointer shrink-0"
+            >
+              View Bed Map
+            </button>
+          </div>
+
+          {unallocatedInpatients.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-600">
+              All active inpatient encounters are linked to valid hospital bed records.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[820px]">
+                <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                  <tr>
+                    <th className="py-3 px-4 font-semibold">Patient / MRN</th>
+                    <th className="py-3 px-3 font-semibold">Encounter</th>
+                    <th className="py-3 px-3 font-semibold">Reported Ward / Room</th>
+                    <th className="py-3 px-3 font-semibold">Admission Date</th>
+                    <th className="py-3 px-3 font-semibold">Assigned Care Team</th>
+                    <th className="py-3 px-3 font-semibold">Status</th>
+                    <th className="py-3 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {unallocatedInpatients.map((pat) => (
+                    <tr key={pat.id} className="hover:bg-amber-50/30 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">{pat.name}</div>
+                        <div className="font-mono text-xs text-slate-500">{pat.mrn}</div>
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-700">{pat.currentEncounterId}</td>
+                      <td className="py-3 px-3 text-slate-700">{pat.roomNumber || 'Not specified'}</td>
+                      <td className="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap">
+                        {pat.admissionDate?.slice(0, 10) || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-700">
+                        <div>{pat.primaryDoctorName || 'Unassigned Physician'}</div>
+                        <div className="text-xs text-slate-500">{pat.assignedNurseName || 'Unassigned Nurse'}</div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-xs">
+                          Awaiting Bed Allocation
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAllocatingPatient(pat);
+                            setChosenBedId(allocatableBeds[0]?.id || '');
+                            setAllocationError(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#287C73] hover:bg-[#1F655D] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Allocate Bed
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Allocate Bed Modal */}
+      {allocatingPatient && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="allocate-bed-title"
+            className="bg-white rounded-3xl p-6 max-w-lg w-full border border-slate-200 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h4 id="allocate-bed-title" className="text-base font-bold text-slate-900">
+                  Allocate Hospital Bed
+                </h4>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {allocatingPatient.name} ({allocatingPatient.mrn}) · Encounter {allocatingPatient.currentEncounterId}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setAllocatingPatient(null)}
+                className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="allocate-bed-select" className="text-xs font-semibold text-slate-700 block">
+                Select Available or Reserved Bed ({allocatableBeds.length} eligible)
+              </label>
+              <select
+                id="allocate-bed-select"
+                value={chosenBedId}
+                onChange={(e) => {
+                  setChosenBedId(e.target.value);
+                  setAllocationError(null);
+                }}
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm text-slate-900"
+              >
+                {allocatableBeds.length === 0 && (
+                  <option value="">No available or reserved beds right now</option>
+                )}
+                {allocatableBeds.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.wardName} — {b.roomNumber} ({b.bedNumber}) [{b.status.toUpperCase()}]
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-500">
+                Only unoccupied available or reserved beds are listed to prevent duplicate occupancy or conflicting allocations. Action is logged in the audit trail.
+              </p>
+            </div>
+
+            {allocationError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+                {allocationError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setAllocatingPatient(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!chosenBedId || allocatableBeds.length === 0}
+                onClick={handleConfirmAllocation}
+                className="px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F655D] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+              >
+                Confirm Allocation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Real-time Institutional Status Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -369,34 +596,36 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
         </div>
       </div>
 
-      {/* Ward Occupancy Cards */}
+      {/* Ward Occupancy Cards — strictly keyed by canonical wardId */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {WARDS.map((ward) => {
-          const wardBeds = beds.filter((b) => b.wardName.toLowerCase().includes(ward.id.toLowerCase()));
-          const occ = wardBeds.filter((b) => b.status === 'occupied').length;
-          const total = wardBeds.length;
-          const pct = total > 0 ? Math.round((occ / total) * 100) : 0;
-          const isSelected = selectedWard === ward.id;
+        {wardSummaries.map((ward) => {
+          const occ = ward.occupied;
+          const total = ward.total;
+          const pct = ward.occupancyPctTotal;
+          const isSelected = selectedWard === ward.wardId;
 
           return (
             <div
-              key={ward.id}
-              onClick={() => setSelectedWard(isSelected ? 'all' : ward.id)}
+              key={ward.wardId}
+              onClick={() => {
+                setViewMode('bed_map');
+                setSelectedWard(isSelected ? 'all' : ward.wardId);
+              }}
               className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-indigo-50/80 border-indigo-500 ring-2 ring-indigo-400/20 shadow-xs'
-                  : 'bg-white border-slate-200 hover:border-indigo-300'
+                  ? 'bg-[#E7F2EE] border-[#287C73] ring-2 ring-[#287C73]/20 shadow-xs'
+                  : 'bg-white border-slate-200 hover:border-[#287C73]/50'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900 truncate">{ward.name}</span>
-                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
-                  {ward.type}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 truncate">{ward.wardName}</span>
+                <span className="text-[10px] font-bold text-[#1E5E57] bg-[#E7F2EE] px-2 py-0.5 rounded-md shrink-0">
+                  {ward.wardType}
                 </span>
               </div>
               <div className="flex items-baseline justify-between mt-2">
-                <span className="text-lg font-black text-slate-900">
-                  {occ} <span className="text-xs font-medium text-slate-400">/ {total} beds</span>
+                <span className="text-lg font-black text-slate-900 tabular-nums">
+                  {occ} <span className="text-xs font-medium text-slate-500">/ {total} beds</span>
                 </span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -485,7 +714,7 @@ export const RoomsAndBedsView: React.FC<RoomsAndBedsViewProps> = ({
       {/* Live Interactive Bed Map Grid */}
       <div className="space-y-6">
         {WARDS.filter((w) => selectedWard === 'all' || w.id === selectedWard).map((ward) => {
-          const wardBeds = filteredBeds.filter((b) => b.wardName.toLowerCase().includes(ward.id.toLowerCase()));
+          const wardBeds = filteredBeds.filter((b) => b.wardId === ward.id);
           if (wardBeds.length === 0) return null;
 
           const wardOccupied = wardBeds.filter((b) => b.status === 'occupied').length;

@@ -339,6 +339,7 @@ export const HospitalManagementDashboard: React.FC<HospitalManagementDashboardPr
               <RoomsAndBedsView
                 patients={patients}
                 departments={departments}
+                initialTab={activeTab === 'bed_allocation' ? 'unallocated' : 'bed_map'}
                 onAdmitToBed={(room) => {
                   setNewAdmissionInitialRoom(room);
                   setIsNewAdmissionOpen(true);

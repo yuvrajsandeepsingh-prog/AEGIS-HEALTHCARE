@@ -872,16 +872,18 @@ class HealthDataStore {
   }
 
   // --- Bed Management & Real-Time Capacity ---
+  static readonly HOSPITAL_WARDS = [
+    { id: 'ward_4b', name: 'Post-Surgical Inpatient Ward 4B', prefix: 'Ward 4B', type: 'Inpatient', totalBeds: 24, rate: 4500 },
+    { id: 'ward_5d', name: 'Pulmonary & Internal Medicine Ward 5D', prefix: 'Ward 5D', type: 'Inpatient', totalBeds: 20, rate: 4500 },
+    { id: 'ward_icu', name: 'Surgical & Medical Intensive Care Unit (ICU)', prefix: 'ICU', type: 'Critical Care', totalBeds: 12, rate: 12000 },
+    { id: 'ward_ccu', name: 'Cardiac Care & Telemetry Unit (CCU)', prefix: 'Cardiac CCU', type: 'Critical Care', totalBeds: 10, rate: 8500 },
+    { id: 'ward_ped', name: 'Pediatric & Neonatal Inpatient Ward', prefix: 'Pediatric', type: 'Pediatric', totalBeds: 16, rate: 4000 },
+    { id: 'ward_suite', name: 'Executive Deluxe Inpatient Suites', prefix: 'Deluxe Suite', type: 'Premium', totalBeds: 8, rate: 6000 },
+    { id: 'ward_amb', name: 'Day-Surgery & Ambulatory Care Observation', prefix: 'Ambulatory', type: 'Day Care', totalBeds: 15, rate: 2500 }
+  ] as const;
+
   private initBeds() {
-    const WARD_DEFS = [
-      { id: 'ward_4b', name: 'Post-Surgical Inpatient Ward 4B', prefix: 'Ward 4B', totalBeds: 24, rate: 4500 },
-      { id: 'ward_5d', name: 'Pulmonary & Internal Medicine Ward 5D', prefix: 'Ward 5D', totalBeds: 20, rate: 4500 },
-      { id: 'ward_icu', name: 'Surgical & Medical Intensive Care Unit (ICU)', prefix: 'ICU', totalBeds: 12, rate: 12000 },
-      { id: 'ward_ccu', name: 'Cardiac Care & Telemetry Unit (CCU)', prefix: 'Cardiac CCU', totalBeds: 10, rate: 8500 },
-      { id: 'ward_ped', name: 'Pediatric & Neonatal Inpatient Ward', prefix: 'Pediatric', totalBeds: 16, rate: 4000 },
-      { id: 'ward_suite', name: 'Executive Deluxe Inpatient Suites', prefix: 'Deluxe Suite', totalBeds: 8, rate: 6000 },
-      { id: 'ward_amb', name: 'Day-Surgery & Ambulatory Care Observation', prefix: 'Ambulatory', totalBeds: 15, rate: 2500 }
-    ];
+    const WARD_DEFS = HealthDataStore.HOSPITAL_WARDS;
 
     const beds: HospitalBed[] = [];
     const admittedPatients = this.patients.filter((p) => p.admissionStatus === 'admitted');
@@ -990,6 +992,112 @@ class HealthDataStore {
 
   getBeds(): HospitalBed[] {
     return this.beds;
+  }
+
+  getWards() {
+    return HealthDataStore.HOSPITAL_WARDS;
+  }
+
+  getWardCapacitySummaries() {
+    return HealthDataStore.HOSPITAL_WARDS.map((ward) => {
+      const wardBeds = this.beds.filter((b) => b.wardId === ward.id);
+      const occupied = wardBeds.filter((b) => b.status === 'occupied').length;
+      const available = wardBeds.filter((b) => b.status === 'available').length;
+      const reserved = wardBeds.filter((b) => b.status === 'reserved').length;
+      const cleaning = wardBeds.filter((b) => b.status === 'cleaning').length;
+      const outOfService = wardBeds.filter((b) => b.status === 'out_of_service').length;
+      const total = wardBeds.length;
+      const activeCapacity = Math.max(0, total - outOfService);
+      return {
+        wardId: ward.id,
+        wardName: ward.name,
+        wardType: ward.type,
+        ratePerDay: ward.rate,
+        total,
+        activeCapacity,
+        occupied,
+        available,
+        reserved,
+        cleaning,
+        outOfService,
+        occupancyPctTotal: total > 0 ? Math.round((occupied / total) * 100) : 0,
+        occupancyPctActive: activeCapacity > 0 ? Math.round((occupied / activeCapacity) * 100) : 0
+      };
+    });
+  }
+
+  getUnallocatedInpatients(): Patient[] {
+    const occupiedPatientIds = new Set(
+      this.beds
+        .filter((b) => b.status === 'occupied' && b.patientId)
+        .map((b) => b.patientId as string)
+    );
+    return this.patients.filter(
+      (p) => p.admissionStatus === 'admitted' && !occupiedPatientIds.has(p.id)
+    );
+  }
+
+  allocateBedToPatient(
+    bedId: string,
+    patientId: string
+  ): { success: boolean; error?: string } {
+    const bed = this.beds.find((b) => b.id === bedId);
+    if (!bed) return { success: false, error: 'Selected bed record not found.' };
+
+    const patient = this.patients.find((p) => p.id === patientId);
+    if (!patient) return { success: false, error: 'Patient encounter record not found.' };
+
+    if (patient.admissionStatus !== 'admitted' && patient.admissionStatus !== 'observation') {
+      return {
+        success: false,
+        error: 'Only active inpatient or observation encounters can be allocated a hospital bed.'
+      };
+    }
+
+    if (bed.status !== 'available' && bed.status !== 'reserved') {
+      return {
+        success: false,
+        error: `Bed ${bed.id} is currently ${bed.status.replace('_', ' ')} and cannot be allocated.`
+      };
+    }
+
+    const existingBed = this.beds.find(
+      (b) => b.status === 'occupied' && b.patientId === patient.id
+    );
+    if (existingBed) {
+      return {
+        success: false,
+        error: `${patient.name} is already allocated to ${existingBed.id} (${existingBed.roomNumber}).`
+      };
+    }
+
+    const ward = HealthDataStore.HOSPITAL_WARDS.find((w) => w.id === bed.wardId);
+    bed.status = 'occupied';
+    bed.patientId = patient.id;
+    bed.patientName = patient.name;
+    bed.mrn = patient.mrn;
+    bed.encounterId = patient.currentEncounterId;
+    bed.admissionDate = patient.admissionDate;
+    bed.doctorName = patient.primaryDoctorName;
+    bed.nurseName = patient.assignedNurseName;
+    bed.diagnosis = patient.diagnosis;
+    bed.reservationNotes = undefined;
+    bed.turnoverNotes = undefined;
+
+    patient.roomNumber = bed.roomNumber;
+    patient.bedNumber = bed.bedNumber;
+
+    this.logAccessAudit(
+      'bed_allocation',
+      this.currentUser.name,
+      this.currentUser.id,
+      this.currentUser.role,
+      ward?.name || bed.wardName,
+      `Allocated ${bed.id} (${bed.roomNumber} · ${bed.bedNumber}) to ${patient.name} (${patient.currentEncounterId})`
+    );
+
+    this.notify();
+    return { success: true };
   }
 
   getBedById(id: string): HospitalBed | undefined {
@@ -2567,30 +2675,38 @@ class HealthDataStore {
       return true;
     };
 
+    // Single centralized eligibility predicate so Gross Collections, Net Patient Collections,
+    // Insurance Collections, Method Distribution, and Net Cash Flow ALWAYS reconcile exactly.
+    // Includes 'Partially Refunded' original incoming deposits (e.g. ₹25,000 deposit with ₹5,000
+    // completed refund recorded separately), preventing the previous ₹1,60,000 mismatch.
+    const isEligibleIncomingTxn = (t: FinancialTransaction) =>
+      (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') &&
+      (t.status === 'Completed' || t.status === 'Partially Refunded');
+
     // Filter transactions by period
     const periodTxns = this.transactions.filter((t) => isInPeriod(t.date));
 
-    // Incoming payments completed in period (Patient Payment + Insurance Settlement)
-    const incomingCompletedTxns = periodTxns.filter(
-      (t) => (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') && t.status === 'Completed'
-    );
+    // Incoming eligible payments received in period (Patient Payment + Insurance Settlement)
+    const incomingCompletedTxns = periodTxns.filter(isEligibleIncomingTxn);
     const grossPaymentsReceived = incomingCompletedTxns.reduce((sum, t) => sum + t.amount, 0);
 
     // Patient payments only in period
-    const patientCompletedTxns = periodTxns.filter(
-      (t) => t.transactionType === 'Patient Payment' && (t.status === 'Completed' || t.status === 'Partially Refunded')
+    const patientCompletedTxns = incomingCompletedTxns.filter(
+      (t) => t.transactionType === 'Patient Payment'
     );
     const patientPaymentsInPeriod = patientCompletedTxns.reduce((sum, t) => sum + t.amount, 0);
 
-    // Completed refunds in period
+    // Completed refunds in period (pending refunds are tracked separately)
     const refundTxns = periodTxns.filter((t) => t.transactionType === 'Refund' && t.status === 'Completed');
     const refundsIssued = refundTxns.reduce((sum, t) => sum + t.amount, 0);
 
-    // Net patient collections = patient payments - refunds
-    const netPatientCollections = Math.max(0, patientPaymentsInPeriod - refundsIssued);
+    // Net patient collections = eligible patient payments - completed refunds
+    const netPatientCollections = patientPaymentsInPeriod - refundsIssued;
 
-    // Completed Insurance Settlements received in period
-    const insSettledTxns = periodTxns.filter((t) => t.transactionType === 'Insurance Settlement' && t.status === 'Completed');
+    // Eligible Insurance Settlements received in period
+    const insSettledTxns = incomingCompletedTxns.filter(
+      (t) => t.transactionType === 'Insurance Settlement'
+    );
     const insuranceReimbursementsReceived = insSettledTxns.reduce((sum, t) => sum + t.amount, 0);
 
     // Hospital Expenses completed in period
@@ -2598,23 +2714,29 @@ class HealthDataStore {
     const completedExpenses = periodExpenses.filter((e) => e.status === 'Completed');
     const hospitalExpenses = completedExpenses.reduce((sum, e) => sum + e.amount, 0);
 
-    // Net Cash Flow for the selected period = Total money actually received (gross - refunds) - completed expenses
+    // Net Cash Flow = Gross Eligible Collections - Completed Refunds - Paid Operating Expenses
     const netCashFlow = (grossPaymentsReceived - refundsIssued) - hospitalExpenses;
 
-    // Period-independent cumulative balance sheet numbers:
-    const txnsToday = this.transactions.filter((t) => t.date.split('T')[0] === todayStr && (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') && t.status === 'Completed');
+    // Period-independent cumulative balance sheet numbers using the same centralized predicate
+    const txnsToday = this.transactions.filter(
+      (t) => t.date.split('T')[0] === todayStr && isEligibleIncomingTxn(t)
+    );
     const paymentsReceivedToday = txnsToday.reduce((sum, t) => sum + t.amount, 0);
 
-    const txnsWeek = this.transactions.filter((t) => t.date.split('T')[0] >= weekStartStr && t.date.split('T')[0] <= todayStr && (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') && t.status === 'Completed');
+    const txnsWeek = this.transactions.filter((t) => {
+      const d = t.date.split('T')[0];
+      return d >= weekStartStr && d <= todayStr && isEligibleIncomingTxn(t);
+    });
     const paymentsReceivedThisWeek = txnsWeek.reduce((sum, t) => sum + t.amount, 0);
 
-    const txnsMonth = this.transactions.filter((t) => t.date.split('T')[0] >= monthStartStr && t.date.split('T')[0] <= monthEndStr && (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') && t.status === 'Completed');
+    const txnsMonth = this.transactions.filter((t) => {
+      const d = t.date.split('T')[0];
+      return d >= monthStartStr && d <= monthEndStr && isEligibleIncomingTxn(t);
+    });
     const paymentsReceivedThisMonth = txnsMonth.reduce((sum, t) => sum + t.amount, 0);
 
     // Total payments received overall across entire hospital history
-    const allCompletedIncoming = this.transactions.filter(
-      (t) => (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') && t.status === 'Completed'
-    );
+    const allCompletedIncoming = this.transactions.filter(isEligibleIncomingTxn);
     const totalPaymentsReceivedOverall = allCompletedIncoming.reduce((sum, t) => sum + t.amount, 0);
 
     // Total patient billings: Gross billings generated across all hospital invoices
@@ -2753,9 +2875,67 @@ class HealthDataStore {
       methodDistribution: methodMap,
       expenseCategoryBreakdown: expenseCategoryMap,
       insuranceStatusOverview: insuranceStatusMap,
-      transactionsCount: periodTxns.length,
+      transactionsCount: incomingCompletedTxns.length,
       expensesCount: completedExpenses.length
     };
+  }
+
+  /**
+   * Returns actual daily eligible inflows and paid expenses for the trailing N days
+   * ending on the shared simulated clinical date (no fabricated trend multipliers).
+   */
+  getDailyFinancialSeries(days: number = 7): Array<{
+    date: string;
+    label: string;
+    inflow: number;
+    refunds: number;
+    expenses: number;
+  }> {
+    const todayStr = this.getSimulatedDate();
+    const todayDate = new Date(`${todayStr}T12:00:00Z`);
+    const result: Array<{ date: string; label: string; inflow: number; refunds: number; expenses: number }> = [];
+
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(todayDate.getTime() - i * 24 * 60 * 60 * 1000);
+      const dateKey = d.toISOString().slice(0, 10);
+      const shortLabel = new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        timeZone: 'UTC'
+      }).format(d);
+
+      const inflow = this.transactions
+        .filter(
+          (t) =>
+            t.date.split('T')[0] === dateKey &&
+            (t.transactionType === 'Patient Payment' || t.transactionType === 'Insurance Settlement') &&
+            (t.status === 'Completed' || t.status === 'Partially Refunded')
+        )
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      const refunds = this.transactions
+        .filter(
+          (t) =>
+            t.date.split('T')[0] === dateKey &&
+            t.transactionType === 'Refund' &&
+            t.status === 'Completed'
+        )
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      const expenses = this.expenses
+        .filter((e) => e.expenseDate === dateKey && e.status === 'Completed')
+        .reduce((sum, e) => sum + e.amount, 0);
+
+      result.push({
+        date: dateKey,
+        label: i === 0 ? `${shortLabel} (Today)` : shortLabel,
+        inflow,
+        refunds,
+        expenses
+      });
+    }
+
+    return result;
   }
 
   // --- PART C: RECEIPT REVIEW WORKFLOW ---

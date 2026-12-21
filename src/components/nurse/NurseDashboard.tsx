@@ -27,6 +27,7 @@ import {
   formatClinicalDate,
   formatClinicalTime,
   formatLoggedTimestamp,
+  formatPatientLocation,
   formatShortClinicalDate,
   getCareVerificationMeta,
   parseTimeToMinutes
@@ -58,14 +59,7 @@ type TaskFilter = 'all' | 'due' | 'awaiting' | 'attention' | 'completed';
 type MarActionStatus = 'administered' | 'patient_refused' | 'delayed' | 'omitted';
 
 function getCareSettingLabel(patient: Patient): string {
-  if (patient.admissionStatus === 'admitted') {
-    return [patient.roomNumber, patient.bedNumber].filter(Boolean).join(' · ') || 'Inpatient Ward';
-  }
-  if (patient.admissionStatus === 'observation') {
-    return [patient.roomNumber, patient.bedNumber].filter(Boolean).join(' · ') || 'Observation';
-  }
-  if (patient.admissionStatus === 'post_discharge') return 'Home Care';
-  return 'Outpatient';
+  return formatPatientLocation(patient);
 }
 
 function getAllergyInfo(patient: Patient): {
@@ -459,7 +453,10 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
       const pTasks = careTasksByPatient[p.id] || [];
       if (
         directoryFilter === 'current_ward' &&
-        !(p.roomNumber || '').toLowerCase().includes(wardPrefix)
+        (
+          (p.admissionStatus !== 'admitted' && p.admissionStatus !== 'observation') ||
+          !(p.roomNumber || '').toLowerCase().includes(wardPrefix)
+        )
       ) {
         return false;
       }
@@ -948,25 +945,72 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: 'all', label: 'All' },
-                    { id: 'current_ward', label: 'Current Ward' },
-                    { id: 'inpatients', label: 'Inpatients' },
-                    { id: 'home_care', label: 'Home Care' },
-                    { id: 'pending_tasks', label: 'Pending Tasks' },
-                    { id: 'awaiting_confirmation', label: 'Awaiting Confirm.' }
+                    {
+                      id: 'all',
+                      label: 'All',
+                      count: assignedPatients.length
+                    },
+                    {
+                      id: 'current_ward',
+                      label: 'Current Ward',
+                      count: assignedPatients.filter(
+                        (p) =>
+                          (p.admissionStatus === 'admitted' || p.admissionStatus === 'observation') &&
+                          (p.roomNumber || '').toLowerCase().includes(wardPrefix)
+                      ).length
+                    },
+                    {
+                      id: 'inpatients',
+                      label: 'Inpatients',
+                      count: assignedPatients.filter(
+                        (p) => p.admissionStatus === 'admitted' || p.admissionStatus === 'observation'
+                      ).length
+                    },
+                    {
+                      id: 'home_care',
+                      label: 'Home Care',
+                      count: assignedPatients.filter(
+                        (p) => p.admissionStatus === 'post_discharge' || p.admissionStatus === 'outpatient'
+                      ).length
+                    },
+                    {
+                      id: 'pending_tasks',
+                      label: 'Pending Tasks',
+                      count: assignedPatients.filter((p) =>
+                        (careTasksByPatient[p.id] || []).some(
+                          (t) => t.status === 'assigned' || t.status === 'in_progress'
+                        )
+                      ).length
+                    },
+                    {
+                      id: 'awaiting_confirmation',
+                      label: 'Awaiting Confirm.',
+                      count: assignedPatients.filter((p) =>
+                        (careTasksByPatient[p.id] || []).some(
+                          (t) => t.status === 'staff_recorded_pending_patient'
+                        )
+                      ).length
+                    }
                   ] as const
                 ).map((chip) => (
                   <button
                     key={chip.id}
                     type="button"
                     onClick={() => setDirectoryFilter(chip.id)}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1 ${
                       directoryFilter === chip.id
                         ? 'bg-[#287C73] text-white'
-                        : 'bg-[#F5F5F7] text-[#626B73] hover:text-[#1D1D1F]'
+                        : 'bg-[#F5F5F7] text-[#586169] hover:text-[#1D1D1F]'
                     }`}
                   >
-                    {chip.label}
+                    <span>{chip.label}</span>
+                    <span
+                      className={`tabular-nums ${
+                        directoryFilter === chip.id ? 'text-white/90' : 'text-[#586169]'
+                      }`}
+                    >
+                      ({chip.count})
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1141,8 +1185,12 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
               </div>
             )}
 
-            {/* Contextual Workspace Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[#E2E8ED]">
+            {/* Contextual Workspace Tabs — wrap cleanly with zero horizontal scroll */}
+            <div
+              role="tablist"
+              aria-label="Patient clinical workspace tabs"
+              className="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-[#E2E8ED]"
+            >
               {(
                 [
                   { id: 'tasks', label: 'Care Tasks', icon: ClipboardCheck, count: activeTasks.length },
@@ -1168,14 +1216,16 @@ export const NurseDashboard: React.FC<NurseDashboardProps> = ({
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={isSelected}
                     onClick={() => {
                       setActiveTab(tab.id);
                       setFocusedRecordId(null);
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'border-[#287C73] text-[#287C73] bg-[#E7F2EE]/40'
-                        : 'border-transparent text-[#626B73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                        ? 'border-[#287C73] text-[#1E5E57] bg-[#E7F2EE]'
+                        : 'border-transparent text-[#586169] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
