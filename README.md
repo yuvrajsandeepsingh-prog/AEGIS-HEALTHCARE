@@ -138,7 +138,7 @@ flowchart TB
 ### Source map
 
 ```text
-MEDICINE/
+AEGIS-HEALTHCARE/
 ├── public/
 │   ├── assets/             # Imported demonstration assets
 │   └── models/             # 3D anatomical models
@@ -187,8 +187,8 @@ The built-in demo accounts use fictional identities. Please do not enter real me
 - A Gemini API key only if you want to exercise the AI endpoints
 
 ```bash
-git clone https://github.com/yuvrajsandeepsingh-prog/MEDICINE.git
-cd MEDICINE
+git clone https://github.com/yuvrajsandeepsingh-prog/AEGIS-HEALTHCARE.git
+cd AEGIS-HEALTHCARE
 
 bun install --frozen-lockfile
 ```
